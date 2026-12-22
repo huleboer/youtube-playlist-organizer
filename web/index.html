@@ -171,9 +171,15 @@ button.link{background:none;border:none;color:var(--accent2);padding:0;font-size
   <p class="label">YouTube's playlist pages show how much of each video you have watched (the red bar under the thumbnail). ytorg reads that through your browser's YouTube login, like it does for Watch Later. This is unofficial and needs your YouTube <b>watch history</b> to be on. It uses no quota. Nothing is removed until you have reviewed the list.</p>
   <p>Look in: <select id="wSource"></select></p>
   <p>Counts as watched from <input type="number" id="wPercent" min="1" max="100" style="width:70px"> % of the video <span class="label">(saved as a setting)</span></p>
+  <p>Watched videos are<br>
+     <label><input type="radio" name="wMode" value="archive"> moved to the archive playlist <input type="text" id="wArchive" style="width:220px"></label>
+       <span class="label">(created if needed; <code>{yyyy}</code> <code>{mm}</code> = this year and month)</span><br>
+     <label><input type="radio" name="wMode" value="remove"> just removed</label></p>
+  <details id="wKeepBox"><summary>Playlists to keep: never cleaned up <span id="wKeepN" class="label"></span></summary>
+     <div id="wKeep" class="label" style="max-height:180px;overflow:auto;margin:.4rem 0">Sign in to YouTube to see your playlists.</div></details>
   <p><button class="primary" id="wScan">Find watched videos</button></p>
   <div id="wResult"></div>
-  <div class="row"><button onclick="this.closest('dialog').close()">Close</button><button class="primary hidden" id="wRemove">Remove selected</button></div>
+  <div class="row"><button onclick="this.closest('dialog').close()">Close</button><button class="primary hidden" id="wRemove">Move / remove selected</button></div>
 </dialog>
 
 <dialog id="dlgSettings">
@@ -445,7 +451,8 @@ function renderToolbar() {
       <div class="group"><span class="label">Suggest targets:</span>
         <button data-by="month" title="One playlist per month you added the videos">By month</button>
         <button data-by="ai" title="The AI suggests a topic per video">By topic (AI)</button>
-        <button data-by="month-ai" title="Month and topic, e.g. “WL 26-12 Science”">Month + topic</button>
+        <button data-by="ai-and-month" title="Each video goes into its topic playlists AND a month playlist, e.g. “Security 2025” and “WL 26-12”">Topic and month (AI)</button>
+        <button data-by="month-ai" title="One playlist per month and topic, e.g. “WL 26-12 Science”">Month + topic in one name</button>
         <label class="label" title="Keep targets you set or changed yourself; earlier suggestions are replaced"><input type="checkbox" id="keepEdits" checked> keep my edits</label>
         <button id="btnClearAll" title="Remove the targets of every video in this list, to start over">Clear targets</button></div>
       <div class="group">${search}</div>
@@ -716,16 +723,32 @@ $("#btnExport").onclick = doExport;
 let W = null; // the last scan result
 $("#btnWatched").onclick = () => need("watchLater", async () => {
   $("#wPercent").value = S.watchedPercent || 90;
+  $("#wArchive").value = S.archivePlaylist || "Watched archive";
+  document.querySelector(`input[name=wMode][value=${S.archivePlaylist ? "archive" : "remove"}]`).checked = true;
   const sel = $("#wSource");
-  sel.innerHTML = `<option value="WL">Watch Later</option><option value="all">All my playlists (and Watch Later)</option>`;
+  sel.innerHTML = `<option value="WL">Watch Later</option><option value="all">All my playlists (and Watch Later), except the ones kept</option>`;
   renderWatched();
   $("#dlgWatched").showModal();
+  const keep = new Set(S.keepPlaylists);
+  const keepBox = $("#wKeep");
+  const pls = [{id: "WL", title: "Watch Later", count: ""}];
   if (connReady("youtube")) {
     try {
       const d = await api("/api/my-playlists");
-      sel.innerHTML += d.playlists.map(p => `<option value="${esc(p.id)}">${esc(p.title)} (${p.count})</option>`).join("");
+      sel.innerHTML += d.playlists.filter(p => !p.archive).map(p => `<option value="${esc(p.id)}">${esc(p.title)} (${p.count})${p.kept ? " (kept)" : ""}</option>`).join("");
+      pls.push(...d.playlists.filter(p => !p.archive));
     } catch (e) { /* the list is optional */ }
   }
+  const isKept = p => keep.has(p.id) || keep.has(p.title);
+  const showN = () => $("#wKeepN").textContent = `(${pls.filter(isKept).length} kept; archive playlists are always kept)`;
+  keepBox.innerHTML = pls.map((p, i) => `<label style="display:block"><input type="checkbox" data-i="${i}" ${isKept(p) ? "checked" : ""}> ${esc(p.title)} ${p.count !== "" ? `<span class="label">(${p.count})</span>` : ""}</label>`).join("");
+  showN();
+  keepBox.querySelectorAll("input").forEach(c => c.onchange = async () => {
+    const p = pls[+c.dataset.i];
+    keep.delete(p.id); keep.delete(p.title);
+    if (c.checked) keep.add(p.title === "Watch Later" ? "WL" : p.title);
+    try { await api("/api/watched/keep", {keep: [...keep]}); S.keepPlaylists = [...keep]; showN(); } catch (e) { toast(e.message); }
+  });
 });
 $("#wScan").onclick = () => { W = null; pendingWatched = true; run("/api/watched/scan", {source: $("#wSource").value, percent: +$("#wPercent").value}); };
 let pendingWatched = false;
@@ -743,11 +766,13 @@ function renderWatched() {
   rm.onclick = () => {
     const lists = W.watched.map((l, i) => ({...l, videos: l.videos.filter((v, j) => box.querySelector(`.wOne[data-l="${i}"][data-v="${j}"]`).checked)})).filter(l => l.videos.length);
     const k = lists.reduce((a, l) => a + l.videos.length, 0);
+    const archive = document.querySelector("input[name=wMode]:checked").value === "archive" ? $("#wArchive").value.trim() : "";
     if (!k) return toast("Nothing is selected.");
     $("#dlgWatched").close();
-    confirm("Remove watched videos?", `<p>Removes <b>${k}</b> videos from ${lists.length} playlist${lists.length > 1 ? "s" : ""}: ${lists.map(l => esc(l.title)).join(", ")}.</p>
-      <p>ytorg remembers them as watched, so it will not suggest or copy them again. This uses your browser's YouTube login (unofficial) and no quota. It can't be undone from ytorg, but you can add a video back on YouTube.</p>`,
-      "Remove", () => { W = null; run("/api/watched/remove", {lists}); });
+    confirm(archive ? "Move watched videos to the archive?" : "Remove watched videos?", `<p>${archive ? "Moves" : "Removes"} <b>${k}</b> videos from ${lists.length} playlist${lists.length > 1 ? "s" : ""}: ${lists.map(l => esc(l.title)).join(", ")}.</p>
+      ${archive ? `<p>They are first added to the playlist <b>${esc(archive)}</b>; only videos found there afterwards are removed from the other playlists.</p>` : `<p>They are only removed, not kept anywhere.</p>`}
+      <p>ytorg remembers them as watched, so it will not suggest or copy them again. This uses your browser's YouTube login (unofficial) and no quota${archive && !S.archives.length ? ", except 50 units to create the archive playlist the first time" : ""}.</p>`,
+      archive ? "Move to archive" : "Remove", () => { W = null; run("/api/watched/remove", {lists, archive}); });
   };
 }
 $("#btnSettings").onclick = async () => {

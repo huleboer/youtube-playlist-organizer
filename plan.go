@@ -18,7 +18,7 @@ type planLine struct {
 func (a *App) cmdPlan(args []string) error {
 	fl := flag.NewFlagSet("plan", flag.ExitOnError)
 	var o planOpts
-	fl.StringVar(&o.By, "by", "month", "how to pick the target playlist: month | ai | month-ai | none (leave targets empty)")
+	fl.StringVar(&o.By, "by", "month", "how to pick the target playlist: month | ai | ai-and-month (topic playlists plus a month playlist) | month-ai | none (leave targets empty)")
 	fl.StringVar(&o.Source, "source", "WL", "source list: WL or a playlist ID that was imported")
 	out := fl.String("o", "plan.tsv", "plan file to write")
 	fl.StringVar(&o.Date, "date", "added", "date used for {yy}-{mm}: added (to Watch Later; Takeout, else first import) | published")
@@ -79,7 +79,7 @@ type planRow struct {
 // has not been copied yet. It asks Claude first when the plan needs topics.
 func (a *App) buildPlan(o planOpts) ([]planRow, error) {
 	switch o.By {
-	case "month", "ai", "month-ai", "none":
+	case "month", "ai", "ai-and-month", "month-ai", "none":
 	default:
 		return nil, fmt.Errorf("--by must be month, ai, month-ai or none")
 	}
@@ -116,7 +116,7 @@ func (a *App) buildPlan(o planOpts) ([]planRow, error) {
 		return nil, err
 	}
 
-	if o.By == "ai" || o.By == "month-ai" {
+	if o.By == "ai" || o.By == "ai-and-month" || o.By == "month-ai" {
 		var todo []*Video
 		for _, v := range vids {
 			if v.AICategory == "" || o.Reclassify || v.AIKey != a.aiKey() {
@@ -146,7 +146,7 @@ func (a *App) buildPlan(o planOpts) ([]planRow, error) {
 		switch o.By {
 		case "month":
 			tmpl = a.cfg.Names.Month
-		case "ai":
+		case "ai", "ai-and-month":
 			tmpl = a.cfg.Names.Category
 		case "month-ai":
 			tmpl = a.cfg.Names.MonthCategory
@@ -195,7 +195,7 @@ func (a *App) buildPlan(o planOpts) ([]planRow, error) {
 			continue
 		}
 		slots = append(slots, slot{i, r.base, o.By != "month"})
-		if o.By == "ai" || o.By == "month-ai" {
+		if o.By == "ai" || o.By == "ai-and-month" || o.By == "month-ai" {
 			tmpl := a.cfg.Names.Category
 			if o.By == "month-ai" {
 				tmpl = a.cfg.Names.MonthCategory
@@ -206,6 +206,10 @@ func (a *App) buildPlan(o planOpts) ([]planRow, error) {
 			if r.v.AIEvent != "" {
 				slots = append(slots, slot{i, r.v.AIEvent, true})
 			}
+		}
+		if o.By == "ai-and-month" {
+			// A month playlist too, by the date the video was added.
+			slots = append(slots, slot{i, renderName(a.cfg.Names.Month, r.d, ""), false})
 		}
 	}
 	published := func(v *Video) time.Time {

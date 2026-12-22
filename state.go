@@ -18,7 +18,9 @@ type State struct {
 	// and the folder last chosen for them.
 	Backups   []string `json:"backups,omitempty"`
 	BackupDir string   `json:"backup_dir,omitempty"`
-	Quota     Quota    `json:"quota"`
+	// Archive playlists for watched videos (IDs); cleanup never touches them.
+	Archives []string `json:"archives,omitempty"`
+	Quota    Quota    `json:"quota"`
 }
 
 type Video struct {

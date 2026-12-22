@@ -15,8 +15,15 @@ console window open while you use it; closing it (or Ctrl+C) quits. If anything 
 3. **Suggest targets**, in the *To organize* tab:
    * **By topic (AI)**: a topic playlist for each video, plus a playlist per conference for
      recorded talks, plus up to two other topics that also fit.
+   * **Topic and month (AI)**: both at once: the topic playlists *and* a playlist for the month
+     you added the video, e.g. `Security 2025` and `WL 26-12`. Handy together with
+     *Remove watched*: you can browse by topic, or work through a month and clean it up.
    * **By month**: one playlist per month you added the videos, e.g. `WL 26-12`.
-   * **Month + topic**: both, e.g. `WL 26-12 Security`.
+   * **Month + topic in one name**: one playlist per month and topic, e.g. `WL 26-12 Security`.
+
+   yt-dlp doesn't tell when you *added* a video, so for the first import every video gets the
+   month of that import. For real months, import a Google Takeout file the first time (see the
+   end of this page); later imports date new videos correctly.
 
    Select some rows first to get suggestions for just those videos.
 4. **Review.** Each target playlist is a chip: **×** removes it, the *+ add* box adds another.
@@ -110,13 +117,22 @@ shrinks every day, instead of all at once when the whole job is finished.
 
 ## Removing watched videos
 
-**✓ Remove watched…** (top right) finds videos you have already watched and removes them:
+**✓ Remove watched…** (top right) finds videos you have already watched and moves them out of
+the way:
 
 1. Choose where to look: Watch Later, one playlist, or **all your playlists**.
-2. Choose what counts as watched, e.g. **90 %** of the video (the default). The value is
-   saved as a setting (`watched_percent` in **Advanced**).
-3. **Find watched videos** lists them per playlist, with how much you watched. Untick any you
-   want to keep, then **Remove selected**.
+2. Choose what counts as watched, e.g. **90 %** of the video (the default).
+3. Choose what happens to them: **moved to an archive playlist** (the default, `Watched archive`,
+   created the first time) or **just removed**. When moving, ytorg adds them to the archive
+   first, checks that they are really there, and only then removes them from the other playlists.
+   The name may contain `{yyyy}` and `{mm}`, e.g. `Watched {yyyy}` for one archive per year.
+4. **Playlists to keep**: tick the playlists the cleanup should never touch. The archive
+   playlists are always left alone.
+5. **Find watched videos** lists them per playlist, with how much you watched. Untick any you
+   want to keep, then **Move / remove selected**.
+
+All of these are saved as settings (`watched_percent`, `archive_playlist`, `keep_playlists`
+in **Advanced**).
 
 ytorg remembers removed videos as watched, so it won't suggest or copy them again. How much
 you have watched comes from the red bar YouTube shows under each thumbnail, which ytorg reads

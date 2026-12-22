@@ -225,6 +225,27 @@ func (w *ytWeb) remove(pid string, items []webItem) ([]webItem, error) {
 	return done, nil
 }
 
+// add adds videos to a playlist, 25 per request, as the website's "Save" does.
+func (w *ytWeb) add(pid string, videoIDs []string) error {
+	for start := 0; start < len(videoIDs); start += 25 {
+		batch := videoIDs[start:min(start+25, len(videoIDs))]
+		actions := make([]map[string]string, len(batch))
+		for i, id := range batch {
+			actions[i] = map[string]string{"action": "ACTION_ADD_VIDEO", "addedVideoId": id}
+		}
+		resp, err := w.post("browse/edit_playlist", map[string]any{"playlistId": pid, "actions": actions})
+		if err != nil {
+			return err
+		}
+		if str(resp["status"]) != "STATUS_SUCCEEDED" {
+			return fmt.Errorf("YouTube refused to add to the playlist (status %q). This uses YouTube's unofficial website interface, which may have changed", str(resp["status"]))
+		}
+		w.a.logf("  added %d of %d\n", min(start+25, len(videoIDs)), len(videoIDs))
+		time.Sleep(time.Second)
+	}
+	return nil
+}
+
 // removeFromWatchLater removes videos from Watch Later.
 func (a *App) removeFromWatchLater(ids []string) ([]string, error) {
 	w, err := a.newYTWeb()

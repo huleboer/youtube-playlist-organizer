@@ -18,7 +18,9 @@ or moves the videos into smaller playlists that you can find easily:
 * **By conference**: recorded talks also go into a playlist per event, e.g. "DevConf.CZ 2025".
 * **By month** you added them, e.g. "WL 26-12", if you prefer that.
 * **Big topics are split by date**, e.g. "Security 2024", "Security 2025-01–06".
-* **Remove watched videos** (e.g. 90% or more watched) from one playlist or all of them.
+* **Topic and month together**: each video in its topic playlists *and* a month playlist.
+* **Clean up watched videos** (e.g. 90% or more watched) in one playlist or all of them: they are
+  moved to an archive playlist, and playlists you want to keep are left alone.
 
 It works on Watch Later and on any of your other playlists. You review every suggestion in a
 local web page before anything happens on YouTube.

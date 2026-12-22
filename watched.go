@@ -61,22 +61,122 @@ func (a *App) scanWatched(ids []string, titles map[string]string, percent int) (
 	return out, nil
 }
 
+// archivePlaylist finds or creates the archive playlist for watched videos.
+func (a *App) archivePlaylist(name string) (string, error) {
+	if id := a.state.Playlists[name]; id != "" {
+		return id, nil
+	}
+	if !a.hasToken() {
+		return "", errors.New("to move watched videos to an archive playlist, ytorg must be signed in to YouTube (Connections), so it can find or create that playlist. Or choose \"just remove\"")
+	}
+	yt, err := a.youtube()
+	if err != nil {
+		return "", err
+	}
+	pls, err := yt.myPlaylists()
+	if err != nil {
+		return "", err
+	}
+	for _, p := range pls {
+		if p.Title == name {
+			return p.ID, nil
+		}
+	}
+	id, err := yt.createPlaylist(name, a.cfg.Privacy)
+	if err != nil {
+		return "", fmt.Errorf("creating the archive playlist %q: %w", name, err)
+	}
+	a.logf("Created the archive playlist %q (%s)\n", name, a.cfg.Privacy)
+	return id, nil
+}
+
+// isKept reports whether "Remove watched" must leave a playlist alone.
+func (a *App) isKept(id, title string) bool {
+	for _, k := range a.cfg.KeepPlaylists {
+		if k == id || k == title {
+			return true
+		}
+	}
+	for _, x := range a.state.Archives {
+		if x == id {
+			return true
+		}
+	}
+	return false
+}
+
 // removeWatched removes the given entries and remembers the videos as
-// watched, so that ytorg does not suggest or copy them again.
-func (a *App) removeWatched(lists []watchedList) error {
+// watched, so that ytorg does not suggest or copy them again. With an
+// archive name, the videos are first added to that playlist, and only those
+// found there afterwards are removed.
+func (a *App) removeWatched(lists []watchedList, archive string) error {
 	w, err := a.newYTWeb()
 	if err != nil {
 		return err
 	}
+	inArchive := map[string]bool{}
+	var archiveID string
+	if archive != "" {
+		archive = renderName(archive, time.Now(), "")
+		if archiveID, err = a.archivePlaylist(archive); err != nil {
+			return err
+		}
+		a.state.Playlists[archive] = archiveID
+		if !slicesContains(a.state.Archives, archiveID) {
+			a.state.Archives = append(a.state.Archives, archiveID)
+		}
+		a.dirty = true
+		_ = a.checkpoint()
+		present, err := w.playlistProgress(archiveID)
+		if err != nil {
+			return fmt.Errorf("reading the archive playlist: %w", err)
+		}
+		for _, it := range present {
+			inArchive[it.VideoID] = true
+		}
+		var add []string
+		seen := map[string]bool{}
+		for _, l := range lists {
+			for _, it := range l.Videos {
+				if !inArchive[it.VideoID] && !seen[it.VideoID] {
+					seen[it.VideoID] = true
+					add = append(add, it.VideoID)
+				}
+			}
+		}
+		if len(add) > 0 {
+			a.logf("Adding %d videos to the archive playlist %q...\n", len(add), archive)
+			addErr := w.add(archiveID, add)
+			// Check what really arrived, and remove only those from the other playlists.
+			present, err = w.playlistProgress(archiveID)
+			if err != nil {
+				return errors.Join(addErr, fmt.Errorf("reading the archive playlist to check: %w", err))
+			}
+			for _, it := range present {
+				inArchive[it.VideoID] = true
+			}
+			if addErr != nil {
+				a.logf("Adding to the archive stopped: %v\n", addErr)
+			}
+		}
+	}
 	var errs []error
 	now := time.Now().UTC()
-	removed := 0
+	removed, notArchived := 0, 0
 	for _, l := range lists {
-		if len(l.Videos) == 0 {
+		var rm []webItem
+		for _, it := range l.Videos {
+			if archive != "" && !inArchive[it.VideoID] {
+				notArchived++
+				continue
+			}
+			rm = append(rm, it)
+		}
+		if len(rm) == 0 || l.ID == archiveID {
 			continue
 		}
-		a.logf("Removing %d watched videos from %q...\n", len(l.Videos), l.Title)
-		done, err := w.remove(l.ID, l.Videos)
+		a.logf("Removing %d watched videos from %q...\n", len(rm), l.Title)
+		done, err := w.remove(l.ID, rm)
 		for _, it := range done {
 			removed++
 			v := a.state.Videos[it.VideoID]
@@ -101,6 +201,22 @@ func (a *App) removeWatched(lists []watchedList) error {
 			errs = append(errs, fmt.Errorf("%q: %w", l.Title, err))
 		}
 	}
-	a.logf("Removed %d watched videos.\n", removed)
+	if archive != "" {
+		a.logf("Moved %d watched videos to %q.\n", removed, archive)
+	} else {
+		a.logf("Removed %d watched videos.\n", removed)
+	}
+	if notArchived > 0 {
+		errs = append(errs, fmt.Errorf("%d videos were not found in the archive playlist, so they were left where they were", notArchived))
+	}
 	return errors.Join(errs...)
+}
+
+func slicesContains(list []string, x string) bool {
+	for _, y := range list {
+		if y == x {
+			return true
+		}
+	}
+	return false
 }

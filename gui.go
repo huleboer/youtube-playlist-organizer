@@ -78,6 +78,7 @@ func (a *App) cmdGUI(args []string) error {
 	mux.HandleFunc("GET /api/my-playlists", g.api(g.myPlaylists))
 	mux.HandleFunc("POST /api/watched/scan", g.api(g.scanWatched))
 	mux.HandleFunc("POST /api/watched/remove", g.api(g.removeWatched))
+	mux.HandleFunc("POST /api/watched/keep", g.api(g.setKeep))
 	mux.HandleFunc("GET /api/state", g.api(g.getState))
 	mux.HandleFunc("GET /api/job", g.api(g.getJob))
 	mux.HandleFunc("POST /api/job/stop", g.api(g.stopJob))
@@ -407,6 +408,9 @@ func (g *gui) getState(r *http.Request) (any, error) {
 			"hasClientSecret": csErr == nil,
 			"signedIn":        a.hasToken(),
 			"watchedPercent":  a.cfg.WatchedPercent,
+			"archivePlaylist": a.cfg.ArchivePlaylist,
+			"keepPlaylists":   append([]string{}, a.cfg.KeepPlaylists...),
+			"archives":        append([]string{}, a.state.Archives...),
 			"quota":           map[string]any{"used": dailyQuota - a.quotaLeft(), "limit": dailyQuota, "resetIn": untilQuotaReset().String(), "resetAt": time.Now().Add(untilQuotaReset()).UnixMilli()},
 			"source":          src,
 			"sources":         sources,
@@ -802,10 +806,16 @@ func (g *gui) myPlaylists(r *http.Request) (any, error) {
 			Title    string `json:"title"`
 			Count    int64  `json:"count"`
 			Imported bool   `json:"imported"`
+			Kept     bool   `json:"kept"`
+			Archive  bool   `json:"archive"`
 		}
 		out := []pl{}
 		for _, p := range pls {
-			out = append(out, pl{p.ID, p.Title, p.Count, len(a.state.inSource(p.ID)) > 0})
+			kept := false
+			for _, k := range a.cfg.KeepPlaylists {
+				kept = kept || k == p.ID || k == p.Title
+			}
+			out = append(out, pl{p.ID, p.Title, p.Count, len(a.state.inSource(p.ID)) > 0, kept, slices.Contains(a.state.Archives, p.ID)})
 		}
 		sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Title) < strings.ToLower(out[j].Title) })
 		return map[string]any{"signedIn": true, "playlists": out}, nil
@@ -837,7 +847,10 @@ func (g *gui) scanWatched(r *http.Request) (any, error) {
 		}
 		ids := []string{req.Source}
 		if req.Source == "all" {
-			ids = []string{"WL"}
+			ids = []string{}
+			if !a.isKept("WL", "Watch Later") {
+				ids = append(ids, "WL")
+			}
 			if a.hasToken() {
 				yt, err := a.youtube()
 				if err != nil {
@@ -848,8 +861,12 @@ func (g *gui) scanWatched(r *http.Request) (any, error) {
 					return nil, err
 				}
 				for _, p := range pls {
-					ids = append(ids, p.ID)
 					titles[p.ID] = p.Title
+					if a.isKept(p.ID, p.Title) {
+						a.logf("Skipping %q (kept).\n", p.Title)
+						continue
+					}
+					ids = append(ids, p.ID)
 				}
 			} else {
 				a.logln("Not signed in to YouTube, so only Watch Later is checked.")
@@ -862,12 +879,42 @@ func (g *gui) scanWatched(r *http.Request) (any, error) {
 
 func (g *gui) removeWatched(r *http.Request) (any, error) {
 	var req struct {
-		Lists []watchedList `json:"lists"`
+		Lists   []watchedList `json:"lists"`
+		Archive *string       `json:"archive"` // nil = use the setting; "" = just remove
 	}
 	if err := decode(r, &req); err != nil {
 		return nil, err
 	}
 	return g.start("Remove watched videos", func() (any, error) {
-		return nil, g.app.removeWatched(req.Lists)
+		a := g.app
+		archive := a.cfg.ArchivePlaylist
+		if req.Archive != nil {
+			archive = strings.TrimSpace(*req.Archive)
+			if archive != a.cfg.ArchivePlaylist {
+				if err := a.setConfig(map[string]any{"archive_playlist": archive}); err != nil {
+					return nil, err
+				}
+			}
+		}
+		return nil, a.removeWatched(req.Lists, archive)
+	})
+}
+
+// setKeep saves the playlists "Remove watched" must leave alone.
+func (g *gui) setKeep(r *http.Request) (any, error) {
+	var req struct {
+		Keep []string `json:"keep"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	return g.locked(func() (any, error) {
+		keep := []string{}
+		for _, k := range req.Keep {
+			if k = strings.TrimSpace(k); k != "" {
+				keep = append(keep, k)
+			}
+		}
+		return nil, g.app.setConfig(map[string]any{"keep_playlists": keep})
 	})
 }

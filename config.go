@@ -23,6 +23,11 @@ type Config struct {
 	MaxPerPlaylist int `yaml:"max_per_playlist"`
 	// A video counts as watched from this much (percent) of it.
 	WatchedPercent int `yaml:"watched_percent"`
+	// Watched videos are moved to this playlist instead of only removed
+	// ("" = just remove). {yyyy} and {mm} are replaced by today's date.
+	ArchivePlaylist string `yaml:"archive_playlist"`
+	// Playlists "Remove watched" never touches (names or IDs).
+	KeepPlaylists []string `yaml:"keep_playlists"`
 	// Playlist name templates. Placeholders: {yy} {mm} {yyyy} {category}
 	Names struct {
 		Month         string `yaml:"month"`
@@ -64,6 +69,11 @@ max_per_playlist: 50
 # "Remove watched": a video counts as watched when you have seen at least
 # this percentage of it (YouTube's red bar under the thumbnail).
 watched_percent: 90
+# Watched videos are moved to this playlist instead of only being removed
+# ("" = just remove them). {yyyy} and {mm} become the current year and month.
+archive_playlist: Watched archive
+# Playlists that "Remove watched" never cleans up (names or IDs).
+keep_playlists: []
 
 # Names of the playlists that "plan" suggests.
 # Placeholders: {yy} {mm} {yyyy} {category}
@@ -204,6 +214,7 @@ func parseConfig(data []byte) (Config, error) {
 	if data != nil {
 		// Lists are replaced, not merged, so a user's categories win.
 		cfg.AI.Categories = nil
+		cfg.KeepPlaylists = nil
 		if err := yaml.Unmarshal(data, &cfg); err != nil {
 			return cfg, err
 		}
