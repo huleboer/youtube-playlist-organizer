@@ -27,6 +27,7 @@ type aiItem struct {
 	Category string   `json:"category"`
 	Also     []string `json:"also"`
 	Event    string   `json:"event"`
+	Cert     string   `json:"certification"`
 	Reason   string   `json:"reason"`
 }
 
@@ -38,13 +39,14 @@ var aiSchema = map[string]any{
 			"items": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"id":       map[string]any{"type": "string"},
-					"category": map[string]any{"type": "string"},
-					"also":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
-					"event":    map[string]any{"type": "string"},
-					"reason":   map[string]any{"type": "string"},
+					"id":            map[string]any{"type": "string"},
+					"category":      map[string]any{"type": "string"},
+					"also":          map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+					"event":         map[string]any{"type": "string"},
+					"certification": map[string]any{"type": "string"},
+					"reason":        map[string]any{"type": "string"},
 				},
-				"required":             []string{"id", "category", "also", "event", "reason"},
+				"required":             []string{"id", "category", "also", "event", "certification", "reason"},
 				"additionalProperties": false,
 			},
 		},
@@ -78,6 +80,11 @@ func (a *App) systemPrompt() string {
 		b.WriteString("In \"event\": if the video is a recorded talk or session from a conference, summit, meetup or similar event, give the event's short name and year, e.g. \"DevConf 2025\", \"KubeCon EU 2024\", \"FOSDEM 2026\". Take the year from the title or description, else use the year it was published. Use the same spelling for the same event every time. Otherwise leave it empty.\n")
 	} else {
 		b.WriteString("Leave \"event\" empty.\n")
+	}
+	if c.CertPlaylists {
+		b.WriteString("In \"certification\": if the video helps prepare for a specific professional certification exam (a course, study guide, exam tips or practice questions for it), give the certification's common short name, e.g. \"CKA\", \"CKAD\", \"CKS\", \"AWS SAA\", \"AWS SAP\", \"GCP ACE\", \"AZ-104\", \"RHCSA\", \"RHCE\", \"CISSP\", \"Security+\", \"Terraform Associate\". Only when the video is clearly aimed at that exam; a general video on the same subject gets none. Use the same spelling for the same certification every time. Otherwise leave it empty.\n")
+	} else {
+		b.WriteString("Leave \"certification\" empty.\n")
 	}
 	b.WriteString("Give a reason of at most 12 words. Return every video id you were given, once.\n")
 	if strings.TrimSpace(c.Instructions) != "" {
@@ -151,7 +158,7 @@ func (a *App) classify(vids []*Video) error {
 		for _, v := range batch {
 			if it, ok := res[v.ID]; ok {
 				v.AICategory, v.AIReason, v.AIKey = it.Category, it.Reason, a.aiKey()
-				v.AIAlso, v.AIEvent = it.Also, it.Event
+				v.AIAlso, v.AIEvent, v.AICert = it.Also, it.Event, it.Cert
 				got++
 			}
 		}
@@ -179,11 +186,14 @@ func (a *App) classifyBatch(batch []*Video) (map[string]aiItem, error) {
 	}
 	payload, _ := json.MarshalIndent(in, "", " ")
 	user := "Videos:\n" + string(payload)
+	if cs := a.knownCerts(); a.cfg.AI.CertPlaylists && len(cs) > 0 {
+		user = "Certification names already in use (reuse the exact spelling):\n" + strings.Join(cs, "\n") + "\n\n" + user
+	}
 	if ev := a.knownEvents(); a.cfg.AI.EventPlaylists && len(ev) > 0 {
 		user = "Event names already in use (reuse the exact spelling when it is the same event):\n" + strings.Join(ev, "\n") + "\n\n" + user
 	}
 
-	text, err := a.askAI(a.systemPrompt(), user, aiSchema, `{"items":[{"id":"...","category":"...","also":["..."],"event":"","reason":"..."}]}`)
+	text, err := a.askAI(a.systemPrompt(), user, aiSchema, `{"items":[{"id":"...","category":"...","also":["..."],"event":"","certification":"","reason":"..."}]}`)
 	if err != nil {
 		return nil, err
 	}
@@ -193,7 +203,10 @@ func (a *App) classifyBatch(batch []*Video) (map[string]aiItem, error) {
 	}
 	out := map[string]aiItem{}
 	for _, it := range res.Items {
-		it.Category, it.Reason, it.Event = strings.TrimSpace(it.Category), strings.TrimSpace(it.Reason), clean(it.Event)
+		it.Category, it.Reason, it.Event, it.Cert = strings.TrimSpace(it.Category), strings.TrimSpace(it.Reason), clean(it.Event), clean(it.Cert)
+		if !a.cfg.AI.CertPlaylists {
+			it.Cert = ""
+		}
 		var also []string
 		for _, x := range it.Also {
 			if x = clean(x); x != "" && x != it.Category && len(also) < a.cfg.AI.ExtraTopics {
@@ -335,7 +348,7 @@ func (a *App) askGemini(system, user string) (string, error) {
 func (a *App) aiKey() string {
 	c := a.cfg.AI
 	h := sha256.Sum256([]byte(strings.Join(c.Categories, "\n") + "\x00" + c.Instructions + "\x00" +
-		fmt.Sprint(c.AllowNewCategories, c.ExtraTopics, c.EventPlaylists)))
+		fmt.Sprint(c.AllowNewCategories, c.ExtraTopics, c.EventPlaylists, c.CertPlaylists)))
 	return hex.EncodeToString(h[:6])
 }
 
@@ -426,6 +439,22 @@ func (a *App) knownEvents() []string {
 	out := make([]string, 0, len(seen))
 	for e := range seen {
 		out = append(out, e)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// knownCerts lists the certification names the AI has given so far.
+func (a *App) knownCerts() []string {
+	seen := map[string]bool{}
+	for _, v := range a.state.Videos {
+		if v.AICert != "" {
+			seen[v.AICert] = true
+		}
+	}
+	out := make([]string, 0, len(seen))
+	for c := range seen {
+		out = append(out, c)
 	}
 	sort.Strings(out)
 	return out

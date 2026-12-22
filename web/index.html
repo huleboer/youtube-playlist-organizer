@@ -215,13 +215,35 @@ async function load() {
   render();
 }
 
+// ---------- Which list to organize ----------
+// The selector shows Watch Later first, then imported playlists, then all
+// other playlists on the account; picking one of those imports it.
+let MYPL = null;
+function renderSourceSelect() {
+  const sel = $("#source"), cur = S.source;
+  const imported = [...S.sources];
+  if (!imported.some(x => x.id === "WL")) imported.unshift({id: "WL", name: "Watch Later", count: 0});
+  const have = new Set(imported.map(x => x.id));
+  const others = (MYPL || []).filter(p => !have.has(p.id));
+  sel.innerHTML = imported.map(x => `<option value="${esc(x.id)}">${esc(x.name)} (${x.count})</option>`).join("") +
+    (others.length ? `<optgroup label="Your other playlists (imported when you pick one)">${others.map(p => `<option value="${esc(p.id)}">${esc(p.title)} (${p.count})</option>`).join("")}</optgroup>` : "") +
+    (!MYPL && connReady("youtube") ? `<option disabled>Loading your playlists…</option>` : "") +
+    (!connReady("youtube") ? `<option disabled>Sign in to YouTube to see your other playlists</option>` : "");
+  sel.value = cur;
+}
+async function loadMyPlaylists() {
+  if (!S || !connReady("youtube")) return;
+  try { MYPL = (await api("/api/my-playlists")).playlists; } catch (e) { return; } // busy or offline: try again later
+  renderSourceSelect();
+}
+
 // ---------- YouTube quota ----------
 function quotaLeft() { return Math.max(0, S.quota.limit - S.quota.used); }
 function resetText() {
   const ms = S.quota.resetAt - Date.now();
   if (ms <= 0) return "now";
   const h = Math.floor(ms / 3600000), m = Math.floor(ms % 3600000 / 60000);
-  const at = new Date(S.quota.resetAt).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
+  const at = new Date(S.quota.resetAt).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", hourCycle: "h23"});
   return `in ${h ? h + " h " : ""}${m} min (${at})`;
 }
 function renderQuota() {
@@ -265,9 +287,7 @@ function vids(status) { return S.videos.filter(v => v.status === status); }
 
 function render() {
   // source selector
-  const sel = $("#source"), cur = S.source;
-  sel.innerHTML = S.sources.map(s => `<option value="${esc(s.id)}">${esc(s.name)} (${s.count})</option>`).join("");
-  sel.value = cur;
+  renderSourceSelect();
   $("#lastImport").textContent = S.lastImport ? "Imported " + S.lastImport : "Not imported yet";
   renderQuota();
   renderConnButton();
@@ -362,7 +382,8 @@ function renderConn() {
     <p><label><input type="checkbox" id="cNew" ${ai.allowNew ? "checked" : ""}> Let the AI suggest a new category when none fits</label></p>
     <p><b>More than one playlist per video</b><br>
        <label>Also add up to <select id="cExtra">${[0,1,2,3].map(n => `<option ${n === ai.extraTopics ? "selected" : ""}>${n}</option>`).join("")}</select> other categories that also fit</label><br>
-       <label><input type="checkbox" id="cEvents" ${ai.events ? "checked" : ""}> Conference talks also go into a playlist per event and year, e.g. “DevConf 2025”, “KubeCon EU 2024”</label></p>
+       <label><input type="checkbox" id="cEvents" ${ai.events ? "checked" : ""}> Conference talks also go into a playlist per event and year, e.g. “DevConf 2025”, “KubeCon EU 2024”</label><br>
+       <label><input type="checkbox" id="cCerts" ${ai.certs ? "checked" : ""}> Videos for a certification exam also go into a playlist per certification, e.g. “Cert CKA”, “Cert AWS SAA”, “Cert RHCE”</label></p>
     <p><b>Extra guidance</b> <span class="label">(optional, e.g. “Put anything about Kubernetes in Work”)</span><br><textarea id="cInstr" rows="2">${esc(ai.instructions)}</textarea></p>
     <p><button id="cTestAI">Save and test with 3 videos</button></p>
   </section>`;
@@ -392,7 +413,7 @@ function keepConnInputs() {
   C.ai.categories = $("#cCats").value.split("\n");
   C.ai.instructions = $("#cInstr").value;
   C.ai.allowNew = $("#cNew").checked;
-  C.ai.extraTopics = +$("#cExtra").value; C.ai.events = $("#cEvents").checked;
+  C.ai.extraTopics = +$("#cExtra").value; C.ai.events = $("#cEvents").checked; C.ai.certs = $("#cCerts").checked;
   window._gem = $("#cGemKey").value || window._gem; window._cl = $("#cClKey").value || window._cl;
 }
 
@@ -401,7 +422,7 @@ async function saveConn(quiet) {
     provider: connProvider, model: $("#cModel").value.trim(), browser: $("#cBrowser").value,
     categories: $("#cCats").value.split("\n").map(s => s.trim()).filter(Boolean),
     instructions: $("#cInstr").value, allowNew: $("#cNew").checked,
-    extraTopics: +$("#cExtra").value, events: $("#cEvents").checked,
+    extraTopics: +$("#cExtra").value, events: $("#cEvents").checked, certs: $("#cCerts").checked,
   };
   const gem = $("#cGemKey").value.trim() || window._gem, cl = $("#cClKey").value.trim() || window._cl;
   if (gem) body.geminiKey = gem; else if (delKey.gemini) body.geminiKey = "";
@@ -540,7 +561,7 @@ function renderTable() {
     h += list.map(v => `<tr class="${checked.has(v.id) ? "checked" : ""}"><td><input type="checkbox" class="ck" data-id="${esc(v.id)}" ${checked.has(v.id) ? "checked" : ""}></td>
       ${thumb(v)}${titleCell(v)}<td class="num">${esc(v.length)}</td><td class="num">${esc(v.added)}</td>
       <td class="target">${v.planned.map(t => `<span class="tchip${t === v.aiEvent ? " ev" : ""}">${esc(t)}<button data-id="${esc(v.id)}" data-t="${esc(t)}" title="Remove">×</button></span>`).join("")}<input type="text" list="targets" data-id="${esc(v.id)}" placeholder="${v.planned.length ? "+ add" : "— skip — (type to add)"}"></td>
-      <td class="reason">${v.aiCategory ? `<b>${esc(v.aiCategory)}</b>${v.aiAlso.length ? " (also " + v.aiAlso.map(esc).join(", ") + ")" : ""}${v.aiEvent ? " · 🎤 " + esc(v.aiEvent) : ""}: ` : ""}${esc(v.aiReason)}</td></tr>`).join("");
+      <td class="reason">${v.aiCategory ? `<b>${esc(v.aiCategory)}</b>${v.aiAlso.length ? " (also " + v.aiAlso.map(esc).join(", ") + ")" : ""}${v.aiEvent ? " · 🎤 " + esc(v.aiEvent) : ""}${v.aiCert ? " · 🎓 " + esc(v.aiCert) : ""}: ` : ""}${esc(v.aiReason)}</td></tr>`).join("");
   } else {
     h += `<th></th>${th("title","Title")}${th("length","Length")}${th("added","Added")}<th>${tab === "unavailable" ? "" : "Copied to"}</th></tr>`;
     const extra = tab === "safe" && S.source === "WL" ? "&list=WL" : "";
@@ -681,6 +702,7 @@ async function poll() {
     document.querySelectorAll("header button").forEach(b => b.disabled = false);
     if (j.result && j.result.html) { tab = "backups"; window.open("/backup-file?path=" + encodeURIComponent(j.result.html), "_blank"); }
     await load();
+    MYPL = null; loadMyPlaylists(); // a job may have created playlists
     if (pendingSource && !j.error && S.sources.some(x => x.id === pendingSource)) {
       $("#source").value = pendingSource; filterTarget = null; checked.clear(); tab = "todo"; await load();
     }
@@ -694,7 +716,17 @@ function toast(msg, info) {
 }
 
 // --- events ---
-$("#source").onchange = () => { filterTarget = null; checked.clear(); load(); };
+$("#source").onchange = () => {
+  const id = $("#source").value;
+  if (!S.sources.some(x => x.id === id) && id !== "WL") {
+    const p = (MYPL || []).find(x => x.id === id);
+    $("#source").value = S.source; // stay here until the import is done
+    if (p) confirm(`Import “${p.title}”?`, `<p>Reads the ${p.count} videos in this playlist so you can organize them like Watch Later. Nothing on YouTube changes. This costs about ${Math.ceil(p.count / 50) + 1} quota units.</p>`,
+      "Import", () => importPlaylist(p.id, p.title));
+    return;
+  }
+  filterTarget = null; checked.clear(); load();
+};
 document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => { tab = b.dataset.tab; filterTarget = null; checked.clear(); sortKey = null; render(); });
 $("#footbar").onclick = e => { if (e.target.id === "btnStop") return; const f = $("#footer"); f.classList.toggle("open"); $("#logtoggle").textContent = f.classList.contains("open") ? "Hide log ▾" : "Show log ▴"; };
 $("#btnStop").onclick = () => api("/api/job/stop", {});
@@ -785,6 +817,7 @@ $("#cfgSave").onclick = async () => {
 
 load().then(() => {
   poll();
+  loadMyPlaylists();
   if (S && !(connReady("youtube") && connReady("watchLater") && connReady("ai")) && !sessionStorage.getItem("connShown")) {
     sessionStorage.setItem("connShown", "1");
     openConn(!connReady("youtube") ? "youtube" : !connReady("watchLater") ? "watchLater" : "ai");

@@ -16,6 +16,7 @@ or moves the videos into smaller playlists that you can find easily:
 * **By topic**: an AI (Gemini, Claude Code or the Claude API) suggests a topic for each video,
   e.g. "Kubernetes & Containers", "Python", "Security". A video can go into more than one.
 * **By conference**: recorded talks also go into a playlist per event, e.g. "DevConf.CZ 2025".
+* **By certification**: exam-prep videos also go into e.g. "Cert CKA", "Cert AWS SAA", "Cert RHCE".
 * **By month** you added them, e.g. "WL 26-12", if you prefer that.
 * **Big topics are split by date**, e.g. "Security 2024", "Security 2025-01–06".
 * **Topic and month together**: each video in its topic playlists *and* a month playlist.

@@ -206,6 +206,9 @@ func (a *App) buildPlan(o planOpts) ([]planRow, error) {
 			if r.v.AIEvent != "" {
 				slots = append(slots, slot{i, r.v.AIEvent, true})
 			}
+			if r.v.AICert != "" {
+				slots = append(slots, slot{i, renderName(a.cfg.Names.Certification, r.d, r.v.AICert), true})
+			}
 		}
 		if o.By == "ai-and-month" {
 			// A month playlist too, by the date the video was added.

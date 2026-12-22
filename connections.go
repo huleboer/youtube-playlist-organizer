@@ -114,7 +114,7 @@ func (a *App) connections() map[string]any {
 		"ai": map[string]any{
 			"provider": a.cfg.AI.Provider, "model": a.aiModel(), "label": a.aiLabel(), "status": a.aiStatus(),
 			"categories": a.cfg.AI.Categories, "instructions": a.cfg.AI.Instructions, "allowNew": a.cfg.AI.AllowNewCategories,
-			"extraTopics": a.cfg.AI.ExtraTopics, "events": a.cfg.AI.EventPlaylists,
+			"extraTopics": a.cfg.AI.ExtraTopics, "events": a.cfg.AI.EventPlaylists, "certs": a.cfg.AI.CertPlaylists,
 			"gemini":    map[string]any{"keySet": gem != "", "hint": keyHint(gem)},
 			"claude":    map[string]any{"keySet": cl != "", "hint": keyHint(cl), "signedIn": anthropicSignedIn()},
 			"claudeCLI": map[string]any{"installed": hasCommand("claude")},
@@ -204,6 +204,7 @@ func (g *gui) saveConnections(r *http.Request) (any, error) {
 		AllowNew     bool     `json:"allowNew"`
 		ExtraTopics  int      `json:"extraTopics"`
 		Events       bool     `json:"events"`
+		Certs        bool     `json:"certs"`
 		GeminiKey    *string  `json:"geminiKey"` // nil = unchanged, "" = remove
 		ClaudeKey    *string  `json:"claudeKey"`
 	}
@@ -235,14 +236,15 @@ func (g *gui) saveConnections(r *http.Request) (any, error) {
 			}
 		}
 		err := a.setConfig(map[string]any{
-			"ai.provider":             req.Provider,
-			"ai.model":                strings.TrimSpace(req.Model),
-			"ai.categories":           cats,
-			"ai.instructions":         strings.TrimSpace(req.Instructions),
-			"ai.allow_new_categories": req.AllowNew,
-			"ai.extra_topics":         min(max(req.ExtraTopics, 0), 5),
-			"ai.event_playlists":      req.Events,
-			"yt_dlp.browser":          strings.TrimSpace(req.Browser),
+			"ai.provider":                req.Provider,
+			"ai.model":                   strings.TrimSpace(req.Model),
+			"ai.categories":              cats,
+			"ai.instructions":            strings.TrimSpace(req.Instructions),
+			"ai.allow_new_categories":    req.AllowNew,
+			"ai.extra_topics":            min(max(req.ExtraTopics, 0), 5),
+			"ai.event_playlists":         req.Events,
+			"ai.certification_playlists": req.Certs,
+			"yt_dlp.browser":             strings.TrimSpace(req.Browser),
 		})
 		if err != nil {
 			return nil, err

@@ -53,6 +53,7 @@ type Video struct {
 	WatchedAt time.Time `json:"watched_at,omitzero"`
 	AIAlso    []string  `json:"ai_also,omitempty"`  // other categories that also fit
 	AIEvent   string    `json:"ai_event,omitempty"` // conference or event, e.g. "DevConf 2025"
+	AICert    string    `json:"ai_cert,omitempty"`  // certification it prepares for, e.g. "CKA"
 	AIKey     string    `json:"ai_key,omitempty"`   // category settings the answer was given for
 
 	// Copies made by ytorg, keyed by playlist ID.

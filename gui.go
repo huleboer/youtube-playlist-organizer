@@ -295,6 +295,7 @@ type guiVideo struct {
 	Planned    []string  `json:"planned"`
 	AIAlso     []string  `json:"aiAlso"`
 	AIEvent    string    `json:"aiEvent"`
+	AICert     string    `json:"aiCert"`
 	Moving     bool      `json:"moving"` // waiting to be removed from the source after a move
 	AICategory string    `json:"aiCategory"`
 	AIReason   string    `json:"aiReason"`
@@ -358,7 +359,7 @@ func (g *gui) getState(r *http.Request) (any, error) {
 				lastImport = ls
 			}
 			gv := guiVideo{ID: v.ID, Title: v.Title, Channel: v.Channel, Length: fmtDuration(v.DurationSec),
-				Planned: append([]string{}, v.Planned...), AIAlso: append([]string{}, v.AIAlso...), AIEvent: v.AIEvent, AICategory: v.AICategory, AIReason: v.AIReason, sortDate: v.sourceDate(src), Copies: []guiCopy{}}
+				Planned: append([]string{}, v.Planned...), AIAlso: append([]string{}, v.AIAlso...), AIEvent: v.AIEvent, AICert: v.AICert, AICategory: v.AICategory, AIReason: v.AIReason, sortDate: v.sourceDate(src), Copies: []guiCopy{}}
 			if gv.Title == "" {
 				gv.Title = v.ID
 			}

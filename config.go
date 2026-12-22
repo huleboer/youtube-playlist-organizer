@@ -33,6 +33,7 @@ type Config struct {
 		Month         string `yaml:"month"`
 		Category      string `yaml:"category"`
 		MonthCategory string `yaml:"month_category"`
+		Certification string `yaml:"certification"`
 	} `yaml:"names"`
 	YtDlp struct {
 		Binary    string   `yaml:"binary"`
@@ -49,6 +50,7 @@ type Config struct {
 		Instructions       string   `yaml:"instructions"`
 		ExtraTopics        int      `yaml:"extra_topics"`
 		EventPlaylists     bool     `yaml:"event_playlists"`
+		CertPlaylists      bool     `yaml:"certification_playlists"`
 	} `yaml:"ai"`
 }
 
@@ -81,6 +83,7 @@ names:
   month: "WL {yy}-{mm}"
   category: "{category}"
   month_category: "WL {yy}-{mm} {category}"
+  certification: "Cert {category}"   # {category} is the certification, e.g. "Cert CKA"
 
 # Reading Watch Later. The YouTube API cannot read Watch Later, so ytorg
 # uses yt-dlp with the cookies of a browser where you are signed in.
@@ -148,6 +151,9 @@ ai:
   # Also put recorded conference talks into a playlist per event and year,
   # e.g. "DevConf 2025", "KubeCon EU 2024".
   event_playlists: true
+  # Videos that help you prepare for a certification exam also go into a
+  # playlist per certification, e.g. "Cert CKA", "Cert AWS SAA".
+  certification_playlists: true
   # Extra guidance, e.g. "Put anything about Kubernetes in 'Work'."
   instructions: ""
 `

@@ -53,8 +53,9 @@ before you select more.
 Any of your playlists can be sorted the same way as Watch Later, for example one that has
 grown too big, or an "Inbox" playlist you save new videos to:
 
-1. **Import…** → *One of your other playlists* → pick it from the list → **Import and organize**.
-   (Or paste a playlist link; someone else's public playlist works too, but only for copying.)
+1. Pick it in the list at the top left. Watch Later comes first; below it are the playlists
+   you have imported, then all your other playlists. Picking one of those imports it.
+   (Or use **Import…**, where you can also paste a link to someone else's public playlist, to copy from it.)
 2. The list at the top left now shows that playlist. Suggest, review, **Copy** or **Move** as usual.
    **Move** removes each video from that playlist once all its copies are checked.
 
@@ -157,8 +158,10 @@ Watch Later, where *⋮ → Remove from Watch later* is one click.
   Security…) plus broad ones for everything else.
 * **✨ Suggest categories from my videos** lets the AI read all your titles and propose a list
   that fits *your* videos. Edit it and click **Save**.
-* *Also add up to N other categories* and *conference playlists* control how many playlists
-  a video can go into.
+* *Also add up to N other categories*, *conference playlists* and *certification playlists*
+  control how many playlists a video can go into. With certification playlists on, a video
+  that prepares you for a certification exam (course, study guide, exam tips) also goes into
+  e.g. `Cert CKA`, `Cert AWS SAA` or `Cert RHCE` (`names.certification` sets the name).
 * Each video is only sent to the AI once. When you change the categories, the videos are
   asked about again.
 
