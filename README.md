@@ -79,4 +79,4 @@ Found a bug? Issues are welcome, but this is a hobby tool and may not get fixed.
 
 ## License
 
-[MIT](LICENSE): free to use, change and share, with no warranty.
+[BSD 3-Clause](LICENSE): free to use, change and share, with no warranty.
