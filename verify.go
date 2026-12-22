@@ -48,6 +48,9 @@ func (a *App) verifyCopies(yt *YT) (verified, missing int, err error) {
 				verified++
 			} else {
 				c.VerifiedAt, c.Missing = time.Time{}, true
+				if !v.WatchedAt.IsZero() {
+					continue // removed as watched on purpose
+				}
 				missing++
 				v.Planned.Add(c.PlaylistTitle) // planned again, so the next copy run adds it back
 			}

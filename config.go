@@ -21,6 +21,8 @@ type Config struct {
 	Privacy string `yaml:"privacy"`
 	// Split a playlist into "Name (2)", "Name (3)"... above this many videos (0 = never).
 	MaxPerPlaylist int `yaml:"max_per_playlist"`
+	// A video counts as watched from this much (percent) of it.
+	WatchedPercent int `yaml:"watched_percent"`
 	// Playlist name templates. Placeholders: {yy} {mm} {yyyy} {category}
 	Names struct {
 		Month         string `yaml:"month"`
@@ -58,6 +60,10 @@ privacy: private
 # Long playlists are hard to browse on a TV. Above this many videos a
 # playlist is continued as "Name (2)", "Name (3)", ... (0 = no limit).
 max_per_playlist: 50
+
+# "Remove watched": a video counts as watched when you have seen at least
+# this percentage of it (YouTube's red bar under the thumbnail).
+watched_percent: 90
 
 # Names of the playlists that "plan" suggests.
 # Placeholders: {yy} {mm} {yyyy} {category}
@@ -113,13 +119,16 @@ ai:
     - Science
     - News & Politics
     - Music
-    - Comedy & Entertainment
+    - Comedy
+    - TV & Film
+    - Sport
     - Gaming
     - DIY & Making
     - Cooking
     - Travel & Outdoors
     - Health & Fitness
-    - History & Documentaries
+    - Documentaries
+    - History
     - Finance & Business
   # Let the AI suggest a new category when none fits (you review the plan anyway).
   allow_new_categories: true

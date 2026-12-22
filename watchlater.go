@@ -100,9 +100,16 @@ func sapisidAuth(cookies map[string]string) string {
 	return strings.Join(parts, " ")
 }
 
-// removeFromWatchLater removes videos from Watch Later, 25 per request.
-// It returns the IDs YouTube accepted.
-func (a *App) removeFromWatchLater(ids []string) ([]string, error) {
+// ytWeb talks to the YouTube website's internal interface with the browser's
+// YouTube login.
+type ytWeb struct {
+	a       *App
+	cookies map[string]string
+	header  string
+	client  *http.Client
+}
+
+func (a *App) newYTWeb() (*ytWeb, error) {
 	cookies, err := a.browserCookies()
 	if err != nil {
 		return nil, err
@@ -112,56 +119,161 @@ func (a *App) removeFromWatchLater(ids []string) ([]string, error) {
 		names = append(names, k)
 	}
 	sort.Strings(names)
-	var cookieHeader []string
+	var parts []string
 	for _, k := range names {
-		cookieHeader = append(cookieHeader, k+"="+cookies[k])
+		parts = append(parts, k+"="+cookies[k])
 	}
-	client := &http.Client{Timeout: 30 * time.Second}
-	var done []string
-	for start := 0; start < len(ids); start += 25 {
-		batch := ids[start:min(start+25, len(ids))]
+	return &ytWeb{a: a, cookies: cookies, header: strings.Join(parts, "; "), client: &http.Client{Timeout: 30 * time.Second}}, nil
+}
+
+const ytClientVersion = "2.20251215.01.00"
+
+// post sends one request to youtubei/v1/<endpoint> and returns the JSON answer.
+func (w *ytWeb) post(endpoint string, body map[string]any) (map[string]any, error) {
+	body["context"] = map[string]any{"client": map[string]string{"clientName": "WEB", "clientVersion": ytClientVersion, "hl": "en"}}
+	data, _ := json.Marshal(body)
+	req, err := http.NewRequestWithContext(w.a.ctx, "POST", ytOrigin+"/youtubei/v1/"+endpoint+"?prettyPrint=false", bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Cookie", w.header)
+	req.Header.Set("Authorization", sapisidAuth(w.cookies))
+	req.Header.Set("Origin", ytOrigin)
+	req.Header.Set("X-Origin", ytOrigin)
+	req.Header.Set("Referer", ytOrigin+"/")
+	req.Header.Set("X-Goog-AuthUser", "0")
+	req.Header.Set("X-Youtube-Client-Name", "1")
+	req.Header.Set("X-Youtube-Client-Version", ytClientVersion)
+	req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36")
+	resp, err := w.client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+	var out map[string]any
+	if err := json.Unmarshal(raw, &out); err != nil || resp.StatusCode != 200 {
+		return nil, fmt.Errorf("YouTube answered HTTP %d (%s). This uses YouTube's unofficial website interface, which may have changed",
+			resp.StatusCode, truncate(strings.Join(strings.Fields(string(raw)), " "), 200))
+	}
+	return out, nil
+}
+
+// webItem is a video in a playlist as the YouTube website shows it.
+type webItem struct {
+	VideoID    string `json:"id"`
+	SetVideoID string `json:"setId"` // identifies the entry in the playlist
+	Title      string `json:"title"`
+	Percent    int    `json:"percent"` // how much of it you have watched; 0 if not started
+}
+
+// playlistProgress reads a playlist the way the website shows it, including
+// the red "watched" bar under each video.
+func (w *ytWeb) playlistProgress(pid string) ([]webItem, error) {
+	resp, err := w.post("browse", map[string]any{"browseId": "VL" + pid})
+	if err != nil {
+		return nil, err
+	}
+	var items []webItem
+	seen := map[string]bool{}
+	for page := 0; page < 400; page++ {
+		page, token := parsePlaylistPage(resp)
+		for _, it := range page {
+			if !seen[it.SetVideoID+it.VideoID] {
+				seen[it.SetVideoID+it.VideoID] = true
+				items = append(items, it)
+			}
+		}
+		if token == "" {
+			break
+		}
+		if resp, err = w.post("browse", map[string]any{"continuation": token}); err != nil {
+			return items, err
+		}
+	}
+	if len(items) == 0 {
+		w.a.logf("  (no videos found in %s; it is empty, or YouTube's page format has changed)\n", pid)
+	}
+	return items, nil
+}
+
+// remove removes entries from a playlist, 25 per request, as the website does.
+func (w *ytWeb) remove(pid string, items []webItem) ([]webItem, error) {
+	var done []webItem
+	for start := 0; start < len(items); start += 25 {
+		batch := items[start:min(start+25, len(items))]
 		actions := make([]map[string]string, len(batch))
-		for i, id := range batch {
-			actions[i] = map[string]string{"action": "ACTION_REMOVE_VIDEO_BY_VIDEO_ID", "removedVideoId": id}
+		for i, it := range batch {
+			if pid == "WL" || it.SetVideoID == "" {
+				actions[i] = map[string]string{"action": "ACTION_REMOVE_VIDEO_BY_VIDEO_ID", "removedVideoId": it.VideoID}
+			} else {
+				actions[i] = map[string]string{"action": "ACTION_REMOVE_VIDEO", "setVideoId": it.SetVideoID}
+			}
 		}
-		body, _ := json.Marshal(map[string]any{
-			"context":    map[string]any{"client": map[string]string{"clientName": "WEB", "clientVersion": "2.20251215.01.00", "hl": "en"}},
-			"playlistId": "WL",
-			"actions":    actions,
-		})
-		req, err := http.NewRequestWithContext(a.ctx, "POST", ytOrigin+"/youtubei/v1/browse/edit_playlist?prettyPrint=false", bytes.NewReader(body))
+		resp, err := w.post("browse/edit_playlist", map[string]any{"playlistId": pid, "actions": actions})
 		if err != nil {
 			return done, err
 		}
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Cookie", strings.Join(cookieHeader, "; "))
-		req.Header.Set("Authorization", sapisidAuth(cookies))
-		req.Header.Set("Origin", ytOrigin)
-		req.Header.Set("X-Origin", ytOrigin)
-		req.Header.Set("Referer", ytOrigin+"/playlist?list=WL")
-		req.Header.Set("X-Goog-AuthUser", "0")
-		req.Header.Set("X-Youtube-Client-Name", "1")
-		req.Header.Set("X-Youtube-Client-Version", "2.20251215.01.00")
-		req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36")
-		resp, err := client.Do(req)
-		if err != nil {
-			return done, err
-		}
-		data, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-		resp.Body.Close()
-		var res struct {
-			Status string `json:"status"`
-		}
-		_ = json.Unmarshal(data, &res)
-		if resp.StatusCode != 200 || res.Status != "STATUS_SUCCEEDED" {
-			return done, fmt.Errorf("YouTube refused to change Watch Later (HTTP %d, %s). This uses YouTube's unofficial website interface, which may have changed; remove the videos by hand under \"Safe to remove\" instead",
-				resp.StatusCode, truncate(strings.Join(strings.Fields(string(data)), " "), 200))
+		if str(resp["status"]) != "STATUS_SUCCEEDED" {
+			return done, fmt.Errorf("YouTube refused to change the playlist (status %q). This uses YouTube's unofficial website interface, which may have changed", str(resp["status"]))
 		}
 		done = append(done, batch...)
-		a.logf("  removed %d of %d from Watch Later\n", len(done), len(ids))
+		w.a.logf("  removed %d of %d\n", len(done), len(items))
 		time.Sleep(time.Second)
 	}
 	return done, nil
+}
+
+// removeFromWatchLater removes videos from Watch Later.
+func (a *App) removeFromWatchLater(ids []string) ([]string, error) {
+	w, err := a.newYTWeb()
+	if err != nil {
+		return nil, err
+	}
+	items := make([]webItem, len(ids))
+	for i, id := range ids {
+		items[i] = webItem{VideoID: id}
+	}
+	done, err := w.remove("WL", items)
+	out := make([]string, len(done))
+	for i, it := range done {
+		out[i] = it.VideoID
+	}
+	return out, err
+}
+
+func walkJSON(v any, fn func(key string, v any)) {
+	switch t := v.(type) {
+	case map[string]any:
+		for k, x := range t {
+			fn(k, x)
+			walkJSON(x, fn)
+		}
+	case []any:
+		for _, x := range t {
+			walkJSON(x, fn)
+		}
+	}
+}
+
+func str(v any) string { s, _ := v.(string); return s }
+
+// textOf reads YouTube's {"simpleText": ...} or {"runs": [{"text": ...}]}.
+func textOf(v any) string {
+	m, _ := v.(map[string]any)
+	if s := str(m["simpleText"]); s != "" {
+		return s
+	}
+	var b strings.Builder
+	if runs, ok := m["runs"].([]any); ok {
+		for _, r := range runs {
+			if rm, ok := r.(map[string]any); ok {
+				b.WriteString(str(rm["text"]))
+			}
+		}
+	}
+	return b.String()
 }
 
 // pruneWatchLater removes videos with verified copies from Watch Later, then
@@ -225,4 +337,34 @@ func (a *App) pruneWatchLater(really, onlyMoves bool) error {
 		return fmt.Errorf("%d videos are still in Watch Later; try again, or remove them by hand under \"Safe to remove\"", left)
 	}
 	return nil
+}
+
+// parsePlaylistPage finds the videos, and the token for the next page, in a
+// playlist page from the YouTube website.
+func parsePlaylistPage(resp map[string]any) (items []webItem, token string) {
+	walkJSON(resp, func(key string, v any) {
+		m, ok := v.(map[string]any)
+		if !ok {
+			return
+		}
+		switch key {
+		case "playlistVideoRenderer":
+			it := webItem{VideoID: str(m["videoId"]), SetVideoID: str(m["setVideoId"]), Title: textOf(m["title"])}
+			walkJSON(m, func(k string, x any) {
+				if f, ok := x.(float64); ok && k == "percentDurationWatched" {
+					it.Percent = int(f)
+				}
+			})
+			if it.VideoID != "" {
+				items = append(items, it)
+			}
+		case "continuationItemRenderer":
+			walkJSON(m, func(k string, x any) {
+				if c, ok := x.(map[string]any); ok && k == "continuationCommand" && token == "" {
+					token = str(c["token"])
+				}
+			})
+		}
+	})
+	return items, token
 }

@@ -27,7 +27,7 @@ func (a *App) cmdStatus(args []string) error {
 		in := a.state.inSource(s)
 		copied, verified, unavailable, classified := 0, 0, 0, 0
 		for _, v := range in {
-			if v.hasCopy() {
+			if v.hasCopy(s) {
 				copied++
 			}
 			if len(v.verifiedElsewhere(s)) > 0 {

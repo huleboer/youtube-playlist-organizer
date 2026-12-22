@@ -58,7 +58,8 @@ func (a *App) systemPrompt() string {
 	var b strings.Builder
 	b.WriteString("You sort videos from a person's YouTube \"Watch later\" list into playlists, so that they can find them on a TV.\n")
 	b.WriteString("For each video, choose the one category that best describes what the video is about, using its title, channel, tags and description.\n")
-	b.WriteString("When both a specific and a broad category fit, choose the specific one (for example \"Go\" rather than \"Programming\").\n\n")
+	b.WriteString("When both a specific and a broad category fit, choose the specific one (for example \"Go\" rather than \"Programming\").\n")
+	b.WriteString("Keep broad entertainment categories narrow: music (songs, concerts, music videos), sport, documentaries and films each belong in their own category when the list has one, never in comedy or general entertainment.\n\n")
 	b.WriteString("Categories:\n")
 	for _, cat := range c.Categories {
 		b.WriteString("- " + cat + "\n")

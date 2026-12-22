@@ -41,6 +41,19 @@ only suggests and copies new videos, and new videos go into the existing playlis
 **Tip: try it small first.** Tick 2–3 videos, click **Move**, and check the result on YouTube
 before you select more.
 
+## Reorganizing other playlists
+
+Any of your playlists can be sorted the same way as Watch Later, for example one that has
+grown too big, or an "Inbox" playlist you save new videos to:
+
+1. **Import…** → *One of your other playlists* → pick it from the list → **Import and organize**.
+   (Or paste a playlist link; someone else's public playlist works too, but only for copying.)
+2. The list at the top left now shows that playlist. Suggest, review, **Copy** or **Move** as usual.
+   **Move** removes each video from that playlist once all its copies are checked.
+
+Switch between Watch Later and your other imported playlists with the list at the top left.
+Import a playlist again to pick up videos added to it since.
+
 ## The daily quota, and how to resume
 
 YouTube limits how much each Google Cloud project may do per day. This is the main thing
@@ -58,8 +71,12 @@ that makes a big clean-up slow, so here is how it works.
 
 So **about 195 copies a day**. A video that goes into three playlists (topic, second topic,
 conference) is three copies. 500 videos with two or three playlists each are around 1,000
-copies: about **5 days**. Before it starts, **Copy** and **Move** show how many units the job
-needs and how many days that is. The header shows the units used today.
+copies: about **5 days**.
+
+**The counter** at the top shows how many units are left today, about how many copies that is,
+and when the quota resets, in your own time (e.g. *"2,350 of 10,000 left · ~47 copies · resets
+in 6 h 12 min (09:00)"*). Before a job starts, **Copy** and **Move** show what it needs. If it
+needs more than is left today, a warning says how many days it will take and how to resume.
 
 **When the quota runs out**, ytorg stops cleanly with a message like
 *"YouTube API daily quota used up after 160 copies; 754 still to do"*. Nothing is lost:
@@ -75,9 +92,10 @@ the playlists it created, and carries on. If you used **Move**, the button shows
 videos are copied and *waiting* to be removed; they are removed once their copies are done
 and checked. Repeat each day until it is finished.
 
-**Make each day's batch finish.** With **Move**, if you would like Watch Later to shrink
-every day instead of all at once at the end, select about **80–100 videos** (fewer if they
-go into many playlists), click **Move**, and do the next batch the next day.
+**Make each day's batch finish: "Select what fits today".** This button ticks as many
+videos (in the order shown) as today's remaining quota can copy and move completely. Then
+click **Move** (or **Copy**). Do the same the next day. With **Move** this way, Watch Later
+shrinks every day, instead of all at once when the whole job is finished.
 
 **Good to know:**
 
@@ -89,6 +107,21 @@ go into many playlists), click **Move**, and do the next batch the next day.
   tool, waiting a few days is easier.
 * If YouTube answers with a temporary error instead (it sometimes does right after a
   playlist is created), ytorg waits a few seconds, checks, and tries again by itself.
+
+## Removing watched videos
+
+**✓ Remove watched…** (top right) finds videos you have already watched and removes them:
+
+1. Choose where to look: Watch Later, one playlist, or **all your playlists**.
+2. Choose what counts as watched, e.g. **90 %** of the video (the default). The value is
+   saved as a setting (`watched_percent` in **Advanced**).
+3. **Find watched videos** lists them per playlist, with how much you watched. Untick any you
+   want to keep, then **Remove selected**.
+
+ytorg remembers removed videos as watched, so it won't suggest or copy them again. How much
+you have watched comes from the red bar YouTube shows under each thumbnail, which ytorg reads
+through your browser's YouTube login (unofficial, no quota). It needs your YouTube **watch
+history** to be turned on; videos watched while history was paused show no progress.
 
 ## Removing from Watch Later
 

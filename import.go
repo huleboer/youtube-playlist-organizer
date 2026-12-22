@@ -37,6 +37,7 @@ func (a *App) cmdImport(args []string) error {
 
 type importOpts struct {
 	Takeout, Playlist string
+	Title             string // the playlist's name, if known
 	NoEnrich, Partial bool
 }
 
@@ -54,6 +55,9 @@ func (a *App) runImport(o importOpts) error {
 		var yt *YT
 		if yt, err = a.youtube(); err == nil {
 			items, err = a.importPlaylistAPI(yt, o.Playlist)
+			if err == nil {
+				a.rememberPlaylistTitle(yt, o.Playlist, o.Title)
+			}
 		}
 	default:
 		items, err = a.readWatchLaterYtDlp()
@@ -281,4 +285,25 @@ func (a *App) importPlaylistAPI(yt *YT, id string) ([]srcItem, error) {
 		out = append(out, srcItem{ID: it.VideoID, Title: it.Title, Channel: it.Channel, AddedAt: it.AddedAt})
 	}
 	return out, nil
+}
+
+// rememberPlaylistTitle stores the name of an imported playlist, so that the
+// interface shows its name instead of its ID.
+func (a *App) rememberPlaylistTitle(yt *YT, id, title string) {
+	if title == "" {
+		if pls, err := yt.myPlaylists(); err == nil {
+			for _, p := range pls {
+				if p.ID == id {
+					title = p.Title
+				}
+			}
+		}
+	}
+	if title != "" {
+		if a.state.Playlists == nil {
+			a.state.Playlists = map[string]string{}
+		}
+		a.state.Playlists[title] = id
+		a.dirty = true
+	}
 }

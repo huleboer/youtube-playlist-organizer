@@ -96,7 +96,10 @@ func (a *App) buildPlan(o planOpts) ([]planRow, error) {
 			skippedUnavailable++
 			continue
 		}
-		if v.hasCopy() && !o.IncludeCopied {
+		if !v.WatchedAt.IsZero() {
+			continue
+		}
+		if v.hasCopy(o.Source) && !o.IncludeCopied {
 			continue
 		}
 		vids = append(vids, v)

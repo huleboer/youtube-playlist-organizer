@@ -45,10 +45,13 @@ type Video struct {
 	MoveFrom string `json:"move_from,omitempty"`
 	// PlannedByUser is set when the targets were set or changed by hand, so
 	// that new suggestions do not overwrite them.
-	PlannedByUser bool     `json:"planned_by_user,omitempty"`
-	AIAlso        []string `json:"ai_also,omitempty"`  // other categories that also fit
-	AIEvent       string   `json:"ai_event,omitempty"` // conference or event, e.g. "DevConf 2025"
-	AIKey         string   `json:"ai_key,omitempty"`   // category settings the answer was given for
+	PlannedByUser bool `json:"planned_by_user,omitempty"`
+	// WatchedAt is set when the video was removed as watched; ytorg then
+	// neither suggests it again nor puts its copies back.
+	WatchedAt time.Time `json:"watched_at,omitzero"`
+	AIAlso    []string  `json:"ai_also,omitempty"`  // other categories that also fit
+	AIEvent   string    `json:"ai_event,omitempty"` // conference or event, e.g. "DevConf 2025"
+	AIKey     string    `json:"ai_key,omitempty"`   // category settings the answer was given for
 
 	// Copies made by ytorg, keyed by playlist ID.
 	Copies map[string]*Copy `json:"copies,omitempty"`
@@ -164,9 +167,11 @@ func (v *Video) safeToRemove(src string) bool {
 	return len(v.Planned) == 0 && len(v.verifiedElsewhere(src)) > 0
 }
 
-func (v *Video) hasCopy() bool {
-	for _, c := range v.Copies {
-		if !c.Missing {
+// hasCopy reports whether v has a copy in a playlist other than src (the
+// list it is being organized from).
+func (v *Video) hasCopy(src string) bool {
+	for pid, c := range v.Copies {
+		if pid != src && !c.Missing {
 			return true
 		}
 	}

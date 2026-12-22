@@ -75,6 +75,9 @@ func (a *App) cmdGUI(args []string) error {
 	mux.HandleFunc("GET /backup-file", g.backupFile)
 	mux.HandleFunc("GET /api/backup-info", g.api(g.backupInfo))
 	mux.HandleFunc("GET /api/dirs", g.api(g.listDirs))
+	mux.HandleFunc("GET /api/my-playlists", g.api(g.myPlaylists))
+	mux.HandleFunc("POST /api/watched/scan", g.api(g.scanWatched))
+	mux.HandleFunc("POST /api/watched/remove", g.api(g.removeWatched))
 	mux.HandleFunc("GET /api/state", g.api(g.getState))
 	mux.HandleFunc("GET /api/job", g.api(g.getJob))
 	mux.HandleFunc("POST /api/job/stop", g.api(g.stopJob))
@@ -380,7 +383,7 @@ func (g *gui) getState(r *http.Request) (any, error) {
 				gv.Status = "todo" // still to be copied into some playlists
 			case v.safeToRemove(src):
 				gv.Status = "safe"
-			case v.hasCopy():
+			case v.hasCopy(src):
 				gv.Status = "copied"
 			default:
 				gv.Status = "todo"
@@ -403,7 +406,8 @@ func (g *gui) getState(r *http.Request) (any, error) {
 			"dir":             a.dir,
 			"hasClientSecret": csErr == nil,
 			"signedIn":        a.hasToken(),
-			"quota":           map[string]any{"used": dailyQuota - a.quotaLeft(), "limit": dailyQuota, "resetIn": untilQuotaReset().String()},
+			"watchedPercent":  a.cfg.WatchedPercent,
+			"quota":           map[string]any{"used": dailyQuota - a.quotaLeft(), "limit": dailyQuota, "resetIn": untilQuotaReset().String(), "resetAt": time.Now().Add(untilQuotaReset()).UnixMilli()},
 			"source":          src,
 			"sources":         sources,
 			"lastImport":      li,
@@ -506,6 +510,7 @@ func (g *gui) startAuth(r *http.Request) (any, error) {
 func (g *gui) startImport(r *http.Request) (any, error) {
 	var req struct {
 		Playlist string `json:"playlist"`
+		Title    string `json:"title"`
 	}
 	if err := decode(r, &req); err != nil {
 		return nil, err
@@ -515,7 +520,7 @@ func (g *gui) startImport(r *http.Request) (any, error) {
 		name = "Import playlist"
 	}
 	return g.start(name, func() (any, error) {
-		return nil, g.app.runImport(importOpts{Playlist: strings.TrimSpace(req.Playlist)})
+		return nil, g.app.runImport(importOpts{Playlist: strings.TrimSpace(req.Playlist), Title: req.Title})
 	})
 }
 
@@ -775,4 +780,94 @@ func (a *App) knownBackups() []string {
 		}
 	}
 	return list
+}
+
+// myPlaylists lists the user's own playlists, to choose one to organize.
+func (g *gui) myPlaylists(r *http.Request) (any, error) {
+	return g.locked(func() (any, error) {
+		a := g.app
+		if !a.hasToken() {
+			return map[string]any{"signedIn": false, "playlists": []any{}}, nil
+		}
+		yt, err := a.youtube()
+		if err != nil {
+			return nil, err
+		}
+		pls, err := yt.myPlaylists()
+		if err != nil {
+			return nil, err
+		}
+		type pl struct {
+			ID       string `json:"id"`
+			Title    string `json:"title"`
+			Count    int64  `json:"count"`
+			Imported bool   `json:"imported"`
+		}
+		out := []pl{}
+		for _, p := range pls {
+			out = append(out, pl{p.ID, p.Title, p.Count, len(a.state.inSource(p.ID)) > 0})
+		}
+		sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Title) < strings.ToLower(out[j].Title) })
+		return map[string]any{"signedIn": true, "playlists": out}, nil
+	})
+}
+
+// scanWatched finds watched videos in one playlist, Watch Later, or all of them.
+func (g *gui) scanWatched(r *http.Request) (any, error) {
+	var req struct {
+		Source  string `json:"source"` // "WL", a playlist ID, or "all"
+		Percent int    `json:"percent"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	if req.Percent < 1 || req.Percent > 100 {
+		return nil, errors.New("the percentage must be between 1 and 100")
+	}
+	return g.start("Find watched videos", func() (any, error) {
+		a := g.app
+		if req.Percent != a.cfg.WatchedPercent {
+			if err := a.setConfig(map[string]any{"watched_percent": req.Percent}); err != nil {
+				return nil, err
+			}
+		}
+		titles := map[string]string{"WL": "Watch Later"}
+		for t, id := range a.state.Playlists {
+			titles[id] = t
+		}
+		ids := []string{req.Source}
+		if req.Source == "all" {
+			ids = []string{"WL"}
+			if a.hasToken() {
+				yt, err := a.youtube()
+				if err != nil {
+					return nil, err
+				}
+				pls, err := yt.myPlaylists()
+				if err != nil {
+					return nil, err
+				}
+				for _, p := range pls {
+					ids = append(ids, p.ID)
+					titles[p.ID] = p.Title
+				}
+			} else {
+				a.logln("Not signed in to YouTube, so only Watch Later is checked.")
+			}
+		}
+		lists, err := a.scanWatched(ids, titles, req.Percent)
+		return map[string]any{"watched": lists, "percent": req.Percent}, err
+	})
+}
+
+func (g *gui) removeWatched(r *http.Request) (any, error) {
+	var req struct {
+		Lists []watchedList `json:"lists"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	return g.start("Remove watched videos", func() (any, error) {
+		return nil, g.app.removeWatched(req.Lists)
+	})
 }

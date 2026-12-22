@@ -158,3 +158,26 @@ func TestSapisidAuth(t *testing.T) {
 		t.Fatalf("unexpected header %q", h)
 	}
 }
+
+func TestParsePlaylistPage(t *testing.T) {
+	var resp map[string]any
+	json.Unmarshal([]byte(`{"contents":{"x":[
+	  {"playlistVideoRenderer":{"videoId":"aaaaaaaaaaa","setVideoId":"S1","title":{"runs":[{"text":"Talk "},{"text":"one"}]},
+	    "thumbnailOverlays":[{"thumbnailOverlayResumePlaybackRenderer":{"percentDurationWatched":95}}]}},
+	  {"playlistVideoRenderer":{"videoId":"bbbbbbbbbbb","setVideoId":"S2","title":{"simpleText":"Two"}}},
+	  {"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":{"token":"NEXT"}}}}]}}`), &resp)
+	items, token := parsePlaylistPage(resp)
+	if token != "NEXT" || len(items) != 2 {
+		t.Fatalf("token %q, items %+v", token, items)
+	}
+	byID := map[string]webItem{}
+	for _, it := range items {
+		byID[it.VideoID] = it
+	}
+	if a := byID["aaaaaaaaaaa"]; a.Percent != 95 || a.Title != "Talk one" || a.SetVideoID != "S1" {
+		t.Errorf("first: %+v", a)
+	}
+	if b := byID["bbbbbbbbbbb"]; b.Percent != 0 || b.Title != "Two" {
+		t.Errorf("second: %+v", b)
+	}
+}

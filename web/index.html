@@ -71,6 +71,8 @@ dialog textarea{width:100%;height:55vh;font:12px/1.4 ui-monospace,monospace;back
 #setup ol li{margin:.35rem 0}
 #setup .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:1rem 1.3rem;max-width:760px;margin-bottom:1rem}
 .hidden{display:none!important}
+.warnbox{border:1px solid var(--warn);background:color-mix(in srgb, var(--warn) 12%, transparent);border-radius:8px;padding:.5rem .8rem;margin:.6rem 0}
+.warnbox p{margin:.35rem 0}#quota.warn{color:var(--warn);border-color:var(--warn)}
 dialog.wide{max-width:860px;max-height:90vh}
 .places button{margin:0 .3rem .3rem 0;font-size:.82rem}
 .browse{border:1px solid var(--line);border-radius:8px;max-height:220px;overflow:auto;font-size:.88rem}
@@ -98,6 +100,7 @@ button.link{background:none;border:none;color:var(--accent2);padding:0;font-size
   <span id="quota" class="chip" title="YouTube API quota used today by ytorg (resets at midnight Pacific time)"></span>
   <button id="btnConn" title="Sign-ins: YouTube account, reading Watch Later, AI">Connections</button>
   <button id="btnImport">⟳ Import…</button>
+  <button id="btnWatched" title="Find videos you have already watched, in one playlist or all of them, and remove them">✓ Remove watched…</button>
   <button id="btnExport" title="Save all your playlists and Watch Later as HTML, CSV and JSON">⤓ Backup / export</button>
   <button id="btnSettings" title="Edit config.yaml directly">⚙ Advanced</button>
 </header>
@@ -132,8 +135,10 @@ button.link{background:none;border:none;color:var(--accent2);padding:0;font-size
     <button class="primary" id="impWL">Import Watch Later</button></div>
   <div class="opt"><h4>Google Takeout file (best for the first import)</h4><p>Takeout's “Watch later-videos.csv” has the date you added each video, so month playlists come out right. Get it at takeout.google.com → YouTube and YouTube Music → playlists.</p>
     <input type="file" id="impFile" accept=".csv"> <button id="impTakeout">Import file</button></div>
-  <div class="opt"><h4>A normal playlist</h4><p>Paste a playlist ID or link, for example an “Inbox” playlist. Normal playlists can also be cleaned up automatically after copying.</p>
-    <input type="text" id="impPl" placeholder="PL… or https://www.youtube.com/playlist?list=PL…" style="width:70%"> <button id="impPlBtn">Import playlist</button></div>
+  <div class="opt"><h4>One of your other playlists</h4><p>Reorganize any playlist the same way as Watch Later: get suggestions, then copy or move its videos into new playlists. Useful for a playlist that has grown too big, or an “Inbox” playlist.</p>
+    <div id="myPls" class="label">Loading your playlists…</div>
+    <p class="label" style="margin-top:.6rem">Or paste a playlist link or ID (also someone else's public playlist, to copy from it):</p>
+    <input type="text" id="impPl" placeholder="https://www.youtube.com/playlist?list=PL…" style="width:70%"> <button id="impPlBtn">Import</button></div>
   <div class="row"><button onclick="this.closest('dialog').close()">Close</button></div>
 </dialog>
 
@@ -159,6 +164,16 @@ button.link{background:none;border:none;color:var(--accent2);padding:0;font-size
   <p><b>File name</b><br><input type="text" id="bkName" style="width:60%" spellcheck="false"> <span class="label">.html, .csv, .json</span></p>
   <p class="err" id="bkErr"></p>
   <div class="row"><button onclick="this.closest('dialog').close()">Cancel</button><button class="primary" id="bkSave">Save backup</button></div>
+</dialog>
+
+<dialog id="dlgWatched" class="wide">
+  <h2>Remove watched videos</h2>
+  <p class="label">YouTube's playlist pages show how much of each video you have watched (the red bar under the thumbnail). ytorg reads that through your browser's YouTube login, like it does for Watch Later. This is unofficial and needs your YouTube <b>watch history</b> to be on. It uses no quota. Nothing is removed until you have reviewed the list.</p>
+  <p>Look in: <select id="wSource"></select></p>
+  <p>Counts as watched from <input type="number" id="wPercent" min="1" max="100" style="width:70px"> % of the video <span class="label">(saved as a setting)</span></p>
+  <p><button class="primary" id="wScan">Find watched videos</button></p>
+  <div id="wResult"></div>
+  <div class="row"><button onclick="this.closest('dialog').close()">Close</button><button class="primary hidden" id="wRemove">Remove selected</button></div>
 </dialog>
 
 <dialog id="dlgSettings">
@@ -194,6 +209,52 @@ async function load() {
   render();
 }
 
+// ---------- YouTube quota ----------
+function quotaLeft() { return Math.max(0, S.quota.limit - S.quota.used); }
+function resetText() {
+  const ms = S.quota.resetAt - Date.now();
+  if (ms <= 0) return "now";
+  const h = Math.floor(ms / 3600000), m = Math.floor(ms % 3600000 / 60000);
+  const at = new Date(S.quota.resetAt).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
+  return `in ${h ? h + " h " : ""}${m} min (${at})`;
+}
+function renderQuota() {
+  if (!S) return;
+  if (Date.now() >= S.quota.resetAt) S.quota.used = 0; // a new quota day has started
+  const q = $("#quota"), left = quotaLeft();
+  q.textContent = `YouTube quota: ${left.toLocaleString()} of ${S.quota.limit.toLocaleString()} left · ~${Math.floor(left / 50)} copies · resets ${resetText()}`;
+  q.title = "YouTube allows 10,000 quota units a day. A copy, a new playlist or a removal from a normal playlist costs 50; reading costs 1 per 50 videos. It resets at midnight Pacific time.";
+  q.classList.toggle("warn", left < 1000);
+}
+setInterval(renderQuota, 30000);
+
+// planCost estimates the quota units for copying (and, with move, removing) videos.
+function planCost(list, move) {
+  const known = new Set(S.videos.flatMap(v => v.copies.map(c => c.title)));
+  const newPl = new Set();
+  let units = 0;
+  for (const v of list) {
+    for (const t of v.planned) { units += 50; if (!known.has(t)) newPl.add(t); }
+    if (move && S.source !== "WL") units += 50;
+  }
+  return units + newPl.size * 50;
+}
+
+// selectFitsToday ticks videos, in the order shown, while today's quota can finish them.
+function selectFitsToday(move) {
+  const budget = quotaLeft() - 150; // leave room for reading the playlists back
+  checked.clear();
+  const pick = [];
+  for (const v of visible().filter(v => v.planned.length)) {
+    if (planCost([...pick, v], move) > budget) break;
+    pick.push(v);
+  }
+  pick.forEach(v => checked.add(v.id));
+  if (!pick.length) toast(`Today's quota is used up. It resets ${resetText()}.`, true);
+  else toast(`Selected ${pick.length} videos: about ${planCost(pick, move).toLocaleString()} of the ${quotaLeft().toLocaleString()} units left today.`, true);
+  renderTable(); renderToolbar();
+}
+
 function vids(status) { return S.videos.filter(v => v.status === status); }
 
 function render() {
@@ -202,7 +263,7 @@ function render() {
   sel.innerHTML = S.sources.map(s => `<option value="${esc(s.id)}">${esc(s.name)} (${s.count})</option>`).join("");
   sel.value = cur;
   $("#lastImport").textContent = S.lastImport ? "Imported " + S.lastImport : "Not imported yet";
-  $("#quota").textContent = `Quota ${S.quota.used.toLocaleString()} / ${S.quota.limit.toLocaleString()}`;
+  renderQuota();
   renderConnButton();
   for (const k of ["todo","copied","safe","unavailable"]) $("#c-"+k).textContent = vids(k).length;
   $("#c-backups").textContent = S.backups.length;
@@ -395,6 +456,7 @@ function renderToolbar() {
         <button id="bulkClear" ${checked.size ? "" : "disabled"} title="Remove all targets (the videos are skipped)">Clear all</button></div>
       <span class="spacer"></span>
       <span class="label">${checked.size ? `${vids("todo").filter(v => checked.has(v.id) && v.planned.length).length} selected` : `${planned} videos → ${nTargets} playlists`}</span>
+      <button id="btnFit" ${planned ? "" : "disabled"} title="Select as many videos (in the order shown) as today's YouTube quota can copy and move, so today's batch finishes completely">Select what fits today</button>
       <button class="primary" id="btnApply" ${planned ? "" : "disabled"} title="Copies the videos into the playlists. Nothing is removed.">Copy ▶</button>
       <button class="primary" id="btnMove" ${planned || moving ? "" : "disabled"} title="Copies, checks every copy on YouTube, then removes the videos from this list.">Move ▶${moving ? ` <small>(${moving} waiting)</small>` : ""}</button>`;
     tb.querySelectorAll("[data-by]").forEach(b => b.onclick = () => b.dataset.by === "month" ? suggest("month") : need("ai", () => suggest(b.dataset.by)));
@@ -404,6 +466,7 @@ function renderToolbar() {
     $("#btnClearAll").onclick = () => { const ids = vids("todo").filter(v => v.planned.length).map(v => v.id);
       if (ids.length) confirm("Clear all targets?", `<p>Removes the target playlists of all ${ids.length} videos under “To organize”, including the ones you set yourself. Nothing changes on YouTube.</p>`, "Clear", () => editTargets(ids, () => [])); };
     $("#btnApply").onclick = () => need("youtube", () => confirmApply(false));
+    $("#btnFit").onclick = () => selectFitsToday(S.source !== "WL");
     const mv = $("#btnMove"); if (mv && !mv.disabled) mv.onclick = () => need("youtube", () => S.source === "WL" ? need("watchLater", () => confirmApply(true)) : confirmApply(true));
   } else if (tab === "copied") {
     tb.innerHTML = `<div class="group">${search}</div><span class="spacer"></span>
@@ -515,19 +578,23 @@ function confirmApply(move) {
   const waiting = move && !sel.length ? S.videos.filter(v => v.moving && !v.planned.length).length : 0;
   const targets = new Set(p.flatMap(v => v.planned));
   const nCopies = p.reduce((n, v) => n + v.planned.length, 0);
-  const newPl = [...targets].filter(t => !S.targets.includes(t) || !S.videos.some(v => v.copies.some(c => c.title === t))).length;
-  const nRemove = move ? p.length + waiting : 0;
-  const units = nCopies * 50 + newPl * 50 + (S.source === "WL" ? 0 : nRemove * 50), days = Math.ceil(units / 10000);
+  const units = planCost(p, move) + (move && S.source !== "WL" ? waiting * 50 : 0);
+  const left = quotaLeft();
+  const days = units <= left ? 1 : 1 + Math.ceil((units - left) / S.quota.limit);
   const src = esc($("#source").selectedOptions[0]?.textContent.replace(/ \(\d+\)$/, "") || "the list");
   const what = move
     ? `<p>1. Copies <b>${p.length}</b> videos into <b>${targets.size}</b> playlists (${nCopies} copies; missing playlists are created as private).</p>
        <p>2. Reads the playlists back from YouTube and checks that every copy is there.</p>
        <p>3. Removes from <b>${src}</b> only the videos whose copies were all found${waiting ? `, including ${waiting} copied earlier and still waiting to be removed` : ""}. A video with a missing copy stays.</p>
-       ${S.source === "WL" ? `<p>4. Reads Watch Later again to confirm they are gone.</p><p class="label">YouTube's official API can't change Watch Later, so ytorg removes them the way the YouTube website does, using your browser's YouTube login (${esc(S.connections.watchLater.browser)}). This is unofficial: if Google changes it, removing stops with a message, and you can remove them by hand under “Safe to remove”.</p>` : ""}
-       <p>Make a backup first if you want a list of what was in ${src}.</p>`
+       ${S.source === "WL" ? `<p>4. Reads Watch Later again to confirm they are gone.</p><p class="label">YouTube's official API can't change Watch Later, so ytorg removes them the way the YouTube website does, using your browser's YouTube login (${esc(S.connections.watchLater.browser)}). This is unofficial: if Google changes it, removing stops with a message, and you can remove them by hand under “Safe to remove”.</p>` : ""}`
     : `<p>Makes <b>${nCopies}</b> copies of <b>${p.length}</b> videos into <b>${targets.size}</b> playlists (missing playlists are created as private). <b>Nothing is removed</b> from ${src}.</p>`;
-  confirm(move ? "Move to YouTube playlists?" : "Copy to YouTube playlists?",
-    what + `<p>YouTube allows about 10,000 quota units a day; each copy${move ? " and each removal" : ""} costs 50. This needs about ${units.toLocaleString()} units${days > 1 ? `, so about <b>${days} days</b>: when the quota runs out ytorg stops, and you click ${move ? "Move" : "Copy"} again the next day; finished videos are skipped` : ""}.</p>`,
+  const quota = units <= left
+    ? `<p>YouTube quota: this needs about <b>${units.toLocaleString()}</b> units; <b>${left.toLocaleString()}</b> are left today. ✓</p>`
+    : `<div class="warnbox"><b>⚠ This is more than today's YouTube quota allows. It will take about ${days} days.</b>
+       <p>It needs about ${units.toLocaleString()} units; ${left.toLocaleString()} are left today (YouTube allows ${S.quota.limit.toLocaleString()} a day, about ${Math.floor(S.quota.limit / 50)} copies). ytorg copies until today's quota runs out, then stops. Nothing is lost: every copy is saved as it is made.</p>
+       <p><b>To resume:</b> after the quota resets ${resetText()}, click <b>${move ? "Move" : "Copy"}</b> again. Repeat each day until it is done; finished videos are skipped.</p>
+       ${move ? `<p>With Move, videos are only removed from ${src} once <i>all</i> copies of this job are done, so ${src} shrinks at the end. To see it shrink every day instead, click <b>Cancel</b>, then <b>Select what fits today</b>.</p>` : ""}</div>`;
+  confirm(move ? "Move to YouTube playlists?" : "Copy to YouTube playlists?", what + quota,
     move ? "Move" : "Copy", () => run("/api/apply", {source: S.source, move, ids: sel}));
 }
 
@@ -595,6 +662,9 @@ async function poll() {
   if (was && j.error && /Connections|not signed in|ytorg auth/i.test(j.error)) {
     openConn(/Gemini|Claude|AI/.test(j.error) ? "ai" : /yt-dlp|Watch Later/.test(j.error) ? "watchLater" : "youtube");
   }
+  if (was && pendingWatched && j.result && j.result.watched) {
+    pendingWatched = false; W = j.result; $("#dlgWatched").showModal(); renderWatched();
+  }
   if (was && !j.error && j.result && j.result.categories) {
     await openConn("ai");
     C._suggested = true; C.ai.categories = j.result.categories; renderConn();
@@ -604,12 +674,16 @@ async function poll() {
     document.querySelectorAll("header button").forEach(b => b.disabled = false);
     if (j.result && j.result.html) { tab = "backups"; window.open("/backup-file?path=" + encodeURIComponent(j.result.html), "_blank"); }
     await load();
+    if (pendingSource && !j.error && S.sources.some(x => x.id === pendingSource)) {
+      $("#source").value = pendingSource; filterTarget = null; checked.clear(); tab = "todo"; await load();
+    }
+    pendingSource = null;
   }
 }
 
-function toast(msg) {
-  $("#footer").classList.add("open");
-  $("#jobstate").innerHTML = `<span class="err">✗ ${esc(msg)}</span>`;
+function toast(msg, info) {
+  if (!info) $("#footer").classList.add("open");
+  $("#jobstate").innerHTML = info ? `<span>ℹ ${esc(msg)}</span>` : `<span class="err">✗ ${esc(msg)}</span>`;
 }
 
 // --- events ---
@@ -619,11 +693,63 @@ $("#footbar").onclick = e => { if (e.target.id === "btnStop") return; const f = 
 $("#btnStop").onclick = () => api("/api/job/stop", {});
 $("#btnConn").onclick = () => openConn();
 $("#connSave").onclick = () => saveConn(false);
-$("#btnImport").onclick = () => $("#dlgImport").showModal();
+let pendingSource = null;
+function importPlaylist(id, title) { pendingSource = id; need("youtube", () => run("/api/import", {playlist: id, title})); }
+$("#btnImport").onclick = async () => {
+  $("#dlgImport").showModal();
+  const box = $("#myPls");
+  if (!connReady("youtube")) { box.innerHTML = `Sign in to YouTube first (Connections) to see your playlists.`; return; }
+  box.textContent = "Loading your playlists…";
+  let d; try { d = await api("/api/my-playlists"); } catch (e) { box.textContent = e.message; return; }
+  if (!d.playlists.length) { box.textContent = "You have no playlists yet."; return; }
+  box.innerHTML = `<select id="myPlSel" style="max-width:70%">${d.playlists.map(p => `<option value="${esc(p.id)}" data-title="${esc(p.title)}">${esc(p.title)} (${p.count})${p.imported ? " ✓" : ""}</option>`).join("")}</select>
+    <button class="primary" id="myPlBtn">Import and organize</button>
+    <div class="label" style="margin-top:.3rem">✓ = imported before; import again to pick up changes.</div>`;
+  $("#myPlBtn").onclick = () => { const o = $("#myPlSel").selectedOptions[0]; importPlaylist(o.value, o.dataset.title); };
+};
 $("#impWL").onclick = () => need("watchLater", () => run("/api/import", {}));
 $("#impTakeout").onclick = () => { const f = $("#impFile").files[0]; if (!f) return toast("Choose the CSV file first."); const fd = new FormData(); fd.append("file", f); run("/api/import-takeout", fd, true); };
-$("#impPlBtn").onclick = () => { let v = $("#impPl").value.trim(); const m = v.match(/[?&]list=([\w-]+)/); if (m) v = m[1]; if (!v) return; need("youtube", () => run("/api/import", {playlist: v})); };
+$("#impPlBtn").onclick = () => { let v = $("#impPl").value.trim(); const m = v.match(/[?&]list=([\w-]+)/); if (m) v = m[1]; if (!v) return; importPlaylist(v, ""); };
 $("#btnExport").onclick = doExport;
+
+// ---------- Remove watched ----------
+let W = null; // the last scan result
+$("#btnWatched").onclick = () => need("watchLater", async () => {
+  $("#wPercent").value = S.watchedPercent || 90;
+  const sel = $("#wSource");
+  sel.innerHTML = `<option value="WL">Watch Later</option><option value="all">All my playlists (and Watch Later)</option>`;
+  renderWatched();
+  $("#dlgWatched").showModal();
+  if (connReady("youtube")) {
+    try {
+      const d = await api("/api/my-playlists");
+      sel.innerHTML += d.playlists.map(p => `<option value="${esc(p.id)}">${esc(p.title)} (${p.count})</option>`).join("");
+    } catch (e) { /* the list is optional */ }
+  }
+});
+$("#wScan").onclick = () => { W = null; pendingWatched = true; run("/api/watched/scan", {source: $("#wSource").value, percent: +$("#wPercent").value}); };
+let pendingWatched = false;
+function renderWatched() {
+  const box = $("#wResult"), rm = $("#wRemove");
+  if (!W) { box.innerHTML = ""; rm.classList.add("hidden"); return; }
+  const n = W.watched.reduce((k, l) => k + l.videos.length, 0);
+  if (!n) { box.innerHTML = `<p>No videos watched ${W.percent}% or more were found.</p>`; rm.classList.add("hidden"); return; }
+  box.innerHTML = `<p><b>${n}</b> watched videos (${W.percent}% or more). Untick any you want to keep.</p>` +
+    W.watched.map((l, i) => `<h4 style="margin:.8rem 0 .3rem"><label><input type="checkbox" class="wAll" data-l="${i}" checked> ${esc(l.title)}</label> <span class="label">(${l.videos.length})</span></h4>` +
+      l.videos.map((v, j) => `<div style="margin-left:1.4rem"><label><input type="checkbox" class="wOne" data-l="${i}" data-v="${j}" checked> ${esc(v.title || v.id)}</label> <span class="label">${v.percent}%</span>
+        <a href="https://www.youtube.com/watch?v=${encodeURIComponent(v.id)}" target="_blank" rel="noopener">↗</a></div>`).join("")).join("");
+  rm.classList.remove("hidden");
+  box.querySelectorAll(".wAll").forEach(c => c.onchange = () => box.querySelectorAll(`.wOne[data-l="${c.dataset.l}"]`).forEach(x => x.checked = c.checked));
+  rm.onclick = () => {
+    const lists = W.watched.map((l, i) => ({...l, videos: l.videos.filter((v, j) => box.querySelector(`.wOne[data-l="${i}"][data-v="${j}"]`).checked)})).filter(l => l.videos.length);
+    const k = lists.reduce((a, l) => a + l.videos.length, 0);
+    if (!k) return toast("Nothing is selected.");
+    $("#dlgWatched").close();
+    confirm("Remove watched videos?", `<p>Removes <b>${k}</b> videos from ${lists.length} playlist${lists.length > 1 ? "s" : ""}: ${lists.map(l => esc(l.title)).join(", ")}.</p>
+      <p>ytorg remembers them as watched, so it will not suggest or copy them again. This uses your browser's YouTube login (unofficial) and no quota. It can't be undone from ytorg, but you can add a video back on YouTube.</p>`,
+      "Remove", () => { W = null; run("/api/watched/remove", {lists}); });
+  };
+}
 $("#btnSettings").onclick = async () => {
   const c = await api("/api/config"); $("#cfgText").value = c.text; $("#cfgPath").textContent = c.path; $("#cfgErr").textContent = "";
   $("#dlgSettings").showModal();
