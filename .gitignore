@@ -1,0 +1,16 @@
+# Built programs
+/ytorg
+/ytorg.exe
+/dist/
+
+# Personal data: never commit these
+client_secret*.json
+token.json
+state.json
+config.yaml
+*_api_key
+plan*.tsv
+safe-to-remove.tsv
+ytorg-backup-*
+cookies.txt
+.env

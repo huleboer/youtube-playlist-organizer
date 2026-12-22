@@ -1,0 +1,41 @@
+# Runs the tests on every push. When a tag like v0.1.0 is pushed, it also
+# builds ytorg for Windows and Linux and attaches the files to a GitHub release.
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test ./...
+      - name: Build for Windows and Linux
+        run: |
+          mkdir dist
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/ytorg-windows-amd64.exe .
+          GOOS=linux   GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/ytorg-linux-amd64 .
+          GOOS=linux   GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o dist/ytorg-linux-arm64 .
+          cd dist && sha256sum * > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ytorg
+          path: dist/
+      - name: Publish a release for tags
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" \
+            --notes "Made with AI and not reviewed by a human: use it at your own risk. See the README for setup."

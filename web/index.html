@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ytorg – organize Watch Later</title>
+<style>
+:root{--bg:#f6f6f7;--panel:#fff;--text:#1c1c1e;--muted:#6b6b70;--line:#e3e3e6;--accent:#c4302b;--accent2:#0b57d0;--ok:#1a7f37;--warn:#9a6700;--bad:#cf222e;--chip:#efeff1}
+@media (prefers-color-scheme:dark){:root{--bg:#121213;--panel:#1c1c1e;--text:#ececee;--muted:#9d9da3;--line:#2e2e32;--accent:#ff5c55;--accent2:#8ab4f8;--ok:#3fb950;--warn:#d29922;--bad:#f85149;--chip:#2a2a2e}}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--text);display:flex;flex-direction:column;height:100vh}
+a{color:var(--accent2);text-decoration:none}a:hover{text-decoration:underline}
+button,select,input{font:inherit;color:inherit}
+button{background:var(--chip);border:1px solid var(--line);border-radius:7px;padding:.38rem .75rem;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--muted)}button:disabled{opacity:.45;cursor:default}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+input[type=text],input[type=search],select{background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:.36rem .55rem}
+header{display:flex;align-items:center;gap:.6rem;padding:.6rem 1rem;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+header h1{font-size:1.05rem;margin:0 .6rem 0 0;white-space:nowrap}header h1 span{color:var(--accent)}
+.chip{background:var(--chip);border-radius:99px;padding:.18rem .6rem;font-size:.8rem;color:var(--muted);white-space:nowrap}
+.chip.ok{color:var(--ok)}.chip.bad{color:var(--bad)}
+.spacer{flex:1}
+nav{display:flex;gap:.2rem;padding:.5rem 1rem 0;border-bottom:1px solid var(--line);background:var(--panel)}
+nav button{border:none;border-bottom:3px solid transparent;border-radius:0;background:none;padding:.5rem .8rem;color:var(--muted)}
+nav button.active{color:var(--text);border-bottom-color:var(--accent);font-weight:600}
+.count{background:var(--chip);border-radius:99px;padding:0 .45rem;font-size:.78rem;margin-left:.25rem}
+#main{flex:1;display:flex;min-height:0}
+aside{width:250px;border-right:1px solid var(--line);overflow:auto;padding:.7rem;background:var(--panel)}
+aside h3{font-size:.78rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:.2rem 0 .5rem}
+aside .t{display:flex;justify-content:space-between;gap:.4rem;padding:.3rem .45rem;border-radius:6px;cursor:pointer;word-break:break-word}
+aside .t:hover{background:var(--chip)}aside .t.sel{background:var(--chip);font-weight:600}
+aside .t .n{color:var(--muted);font-variant-numeric:tabular-nums}
+section{flex:1;display:flex;flex-direction:column;min-width:0}
+.toolbar{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center;padding:.6rem 1rem;border-bottom:1px solid var(--line)}
+.toolbar .group{display:flex;gap:.35rem;align-items:center;padding-right:.6rem;border-right:1px solid var(--line)}
+.toolbar .group:last-child{border-right:none}
+.label{color:var(--muted);font-size:.85rem}
+.note{padding:.6rem 1rem;color:var(--muted);border-bottom:1px solid var(--line);background:var(--panel)}
+.tablewrap{flex:1;overflow:auto}
+table{width:100%;border-collapse:collapse}
+th{position:sticky;top:0;background:var(--bg);text-align:left;font-weight:600;font-size:.8rem;color:var(--muted);padding:.45rem .5rem;border-bottom:1px solid var(--line);cursor:pointer;user-select:none;z-index:1}
+td{padding:.4rem .5rem;border-bottom:1px solid var(--line);vertical-align:middle}
+tr:hover td{background:color-mix(in srgb,var(--chip) 50%,transparent)}
+tr.checked td{background:color-mix(in srgb,var(--accent2) 12%,transparent)}
+td.thumb{width:112px}td.thumb img{width:104px;height:58px;object-fit:cover;border-radius:5px;display:block;background:var(--chip)}
+td.title a{font-weight:550}td.title .ch{color:var(--muted);font-size:.82rem}
+td.num{white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--muted)}
+td.target{min-width:220px}td.target input{width:100%;min-width:120px;margin-top:2px}
+.tchip{display:inline-flex;align-items:center;gap:2px;background:var(--chip,#2a2f3a);border-radius:12px;padding:1px 4px 1px 9px;margin:1px 3px 1px 0;font-size:.82rem;white-space:nowrap}
+.tchip.ev{outline:1px solid var(--accent2)}
+.tchip button{background:none;border:none;padding:0 4px;color:var(--muted);cursor:pointer;font-size:.95rem;line-height:1}.tchip button:hover{color:var(--bad)}
+td.reason{color:var(--muted);font-size:.82rem;max-width:260px}
+.badge{display:inline-block;border-radius:99px;padding:.05rem .5rem;font-size:.78rem;margin:.1rem .2rem .1rem 0;background:var(--chip)}
+.badge.ok{color:var(--ok)}.badge.warn{color:var(--warn)}.badge.bad{color:var(--bad)}
+.empty{padding:3rem;text-align:center;color:var(--muted)}
+footer{border-top:1px solid var(--line);background:var(--panel)}
+footer .bar{display:flex;align-items:center;gap:.6rem;padding:.4rem 1rem;cursor:pointer}
+footer pre{margin:0;max-height:32vh;overflow:auto;padding:.5rem 1rem;font:12px/1.45 ui-monospace,monospace;white-space:pre-wrap;border-top:1px solid var(--line);display:none}
+footer.open pre{display:block}
+.spin{width:12px;height:12px;border:2px solid var(--muted);border-top-color:transparent;border-radius:50%;animation:s 1s linear infinite;display:inline-block}
+@keyframes s{to{transform:rotate(360deg)}}
+.err{color:var(--bad)}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--text);max-width:640px;width:92vw;padding:1.2rem 1.4rem}
+dialog::backdrop{background:#0006}
+dialog h2{margin:.1rem 0 .8rem;font-size:1.1rem}
+dialog .row{display:flex;gap:.5rem;justify-content:flex-end;margin-top:1rem}
+dialog textarea{width:100%;height:55vh;font:12px/1.4 ui-monospace,monospace;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:.6rem}
+.opt{border:1px solid var(--line);border-radius:9px;padding:.7rem .9rem;margin:.55rem 0}
+.opt h4{margin:0 0 .3rem}.opt p{margin:.2rem 0 .5rem;color:var(--muted)}
+#setup{padding:1.2rem 1.5rem;overflow:auto;max-height:50vh;flex-shrink:0}
+#setup ol li{margin:.35rem 0}
+#setup .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:1rem 1.3rem;max-width:760px;margin-bottom:1rem}
+.hidden{display:none!important}
+dialog.wide{max-width:860px;max-height:90vh}
+.places button{margin:0 .3rem .3rem 0;font-size:.82rem}
+.browse{border:1px solid var(--line);border-radius:8px;max-height:220px;overflow:auto;font-size:.88rem}
+.browse div{padding:.25rem .7rem;cursor:pointer}.browse div:hover{background:var(--chip)}
+.csec{border:1px solid var(--line);border-radius:10px;padding:.4rem 1rem .6rem;margin:.7rem 0;transition:box-shadow .3s}
+.csec.flash{box-shadow:0 0 0 3px var(--accent)}
+.csec h3{margin:.5rem 0;font-size:1rem}.csec h3 small{color:var(--muted);font-weight:400;margin-left:.4rem}
+.csec ol li{margin:.3rem 0}.csec textarea{width:100%;height:auto;font:inherit}
+.okc{color:var(--ok)}.badc{color:var(--bad)}
+#btnConn span{margin-right:.35rem;font-size:.85rem}#btnConn.primary span{color:#fff}
+.pcards{display:grid;grid-template-columns:repeat(3,1fr);gap:.6rem}
+.pcard{border:1px solid var(--line);border-radius:9px;padding:.6rem .7rem;display:flex;gap:.5rem;cursor:pointer;align-items:flex-start}
+.pcard.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.pcard p{margin:.3rem 0;font-size:.85rem}.pcard input[type=password]{width:100%;margin-top:.2rem}
+button.link{background:none;border:none;color:var(--accent2);padding:0;font-size:.8rem}
+@media (max-width:760px){.pcards{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1><span>▶</span> ytorg</h1>
+  <select id="source" title="Which list to organize"></select>
+  <span id="lastImport" class="chip"></span>
+  <span class="spacer"></span>
+  <span id="quota" class="chip" title="YouTube API quota used today by ytorg (resets at midnight Pacific time)"></span>
+  <button id="btnConn" title="Sign-ins: YouTube account, reading Watch Later, AI">Connections</button>
+  <button id="btnImport">⟳ Import…</button>
+  <button id="btnExport" title="Save all your playlists and Watch Later as HTML, CSV and JSON">⤓ Backup / export</button>
+  <button id="btnSettings" title="Edit config.yaml directly">⚙ Advanced</button>
+</header>
+
+
+<nav id="tabs">
+  <button data-tab="todo" class="active">To organize<span class="count" id="c-todo">0</span></button>
+  <button data-tab="copied">Copied, not verified<span class="count" id="c-copied">0</span></button>
+  <button data-tab="safe">Safe to remove<span class="count" id="c-safe">0</span></button>
+  <button data-tab="unavailable">Deleted / private<span class="count" id="c-unavailable">0</span></button>
+  <button data-tab="backups">Backups<span class="count" id="c-backups">0</span></button>
+</nav>
+
+<div id="main">
+  <aside id="aside"></aside>
+  <section>
+    <div class="toolbar" id="toolbar"></div>
+    <div class="note hidden" id="note"></div>
+    <div class="tablewrap" id="tablewrap"></div>
+  </section>
+</div>
+
+<footer id="footer">
+  <div class="bar" id="footbar"><span id="jobstate" class="label">No task has run yet.</span><span class="spacer"></span>
+    <button id="btnStop" class="hidden">■ Stop</button><span class="label" id="logtoggle">Show log ▴</span></div>
+  <pre id="log"></pre>
+</footer>
+
+<dialog id="dlgImport">
+  <h2>Import</h2>
+  <div class="opt"><h4>Watch Later</h4><p>Reads your Watch Later list with yt-dlp, using the cookies of the browser set in Settings. Run this whenever your list has grown.</p>
+    <button class="primary" id="impWL">Import Watch Later</button></div>
+  <div class="opt"><h4>Google Takeout file (best for the first import)</h4><p>Takeout's “Watch later-videos.csv” has the date you added each video, so month playlists come out right. Get it at takeout.google.com → YouTube and YouTube Music → playlists.</p>
+    <input type="file" id="impFile" accept=".csv"> <button id="impTakeout">Import file</button></div>
+  <div class="opt"><h4>A normal playlist</h4><p>Paste a playlist ID or link, for example an “Inbox” playlist. Normal playlists can also be cleaned up automatically after copying.</p>
+    <input type="text" id="impPl" placeholder="PL… or https://www.youtube.com/playlist?list=PL…" style="width:70%"> <button id="impPlBtn">Import playlist</button></div>
+  <div class="row"><button onclick="this.closest('dialog').close()">Close</button></div>
+</dialog>
+
+<dialog id="dlgConfirm">
+  <h2 id="cfTitle"></h2><div id="cfBody"></div>
+  <div class="row"><button onclick="this.closest('dialog').close()">Cancel</button><button class="primary" id="cfOk"></button></div>
+</dialog>
+
+<dialog id="dlgConn" class="wide">
+  <h2>Connections</h2>
+  <p class="label">Everything ytorg signs in to, in one place. Keys are saved only on this computer, readable only by you.</p>
+  <div id="connBody"></div>
+  <p class="err" id="connErr"></p>
+  <div class="row"><button onclick="this.closest('dialog').close()">Close</button><button class="primary" id="connSave">Save</button></div>
+</dialog>
+
+<dialog id="dlgBackup" class="wide">
+  <h2>Backup / export</h2>
+  <p class="label">Saves every playlist on your account, and Watch Later as of the last import: an HTML page where each video is a link named by its title, plus a CSV and a JSON file with the same name. Reading costs about 1 quota unit per 50 videos.</p>
+  <p><b>Folder</b><br><input type="text" id="bkDir" style="width:100%" spellcheck="false"></p>
+  <div id="bkPlaces" class="places"></div>
+  <div id="bkBrowse" class="browse"></div>
+  <p><b>File name</b><br><input type="text" id="bkName" style="width:60%" spellcheck="false"> <span class="label">.html, .csv, .json</span></p>
+  <p class="err" id="bkErr"></p>
+  <div class="row"><button onclick="this.closest('dialog').close()">Cancel</button><button class="primary" id="bkSave">Save backup</button></div>
+</dialog>
+
+<dialog id="dlgSettings">
+  <h2>Settings</h2>
+  <p class="label" id="cfgPath"></p>
+  <textarea id="cfgText" spellcheck="false"></textarea>
+  <p class="err" id="cfgErr"></p>
+  <div class="row"><button onclick="this.closest('dialog').close()">Cancel</button><button class="primary" id="cfgSave">Save</button></div>
+</dialog>
+
+<script>
+const TOKEN = "{{TOKEN}}";
+let S = null, tab = "todo", filterTarget = null, query = "", checked = new Set(), sortKey = null, sortDir = 1, jobRunning = false, lastJobLog = "";
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+async function api(path, body, isForm) {
+  const opt = {method: body === undefined ? "GET" : "POST", headers: {"X-Ytorg-Token": TOKEN}};
+  if (body !== undefined) { if (isForm) opt.body = body; else { opt.body = JSON.stringify(body); opt.headers["Content-Type"] = "application/json"; } }
+  const r = await fetch(path, opt);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+
+async function load() {
+  try {
+    const src = $("#source").value || "WL";
+    S = await api("/api/state?source=" + encodeURIComponent(src));
+    for (const k of ["videos", "sources", "targets", "backups"]) S[k] = S[k] || [];
+    for (const v of S.videos) v.copies = v.copies || [];
+  } catch (e) { if (!jobRunning) toast(e.message); return; }
+  render();
+}
+
+function vids(status) { return S.videos.filter(v => v.status === status); }
+
+function render() {
+  // source selector
+  const sel = $("#source"), cur = S.source;
+  sel.innerHTML = S.sources.map(s => `<option value="${esc(s.id)}">${esc(s.name)} (${s.count})</option>`).join("");
+  sel.value = cur;
+  $("#lastImport").textContent = S.lastImport ? "Imported " + S.lastImport : "Not imported yet";
+  $("#quota").textContent = `Quota ${S.quota.used.toLocaleString()} / ${S.quota.limit.toLocaleString()}`;
+  renderConnButton();
+  for (const k of ["todo","copied","safe","unavailable"]) $("#c-"+k).textContent = vids(k).length;
+  $("#c-backups").textContent = S.backups.length;
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+
+  renderAside(); renderToolbar(); renderTable();
+}
+
+// ---------- Connections: every sign-in in one place ----------
+const BROWSERS_LINUX = [["chrome+gnomekeyring","Chrome"],["firefox","Firefox"],["chromium+gnomekeyring","Chromium"],["brave+gnomekeyring","Brave"],["edge+gnomekeyring","Edge"],["chrome+kwallet6","Chrome (KDE)"]];
+const BROWSERS_WINDOWS = [["firefox","Firefox (recommended)"],["chrome","Chrome"],["edge","Edge"],["brave","Brave"]];
+const MODELS = {gemini: ["gemini-flash-latest", "gemini-pro-latest"], api: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"], "claude-cli": ["", "opus", "sonnet", "haiku"]};
+let C = null, connProvider = null;
+
+function connReady(k) {
+  const c = S.connections;
+  if (k === "youtube") return c.youtube.signedIn;
+  if (k === "watchLater") return c.watchLater.ytdlp;
+  if (k === "ai") return c.ai.status.ready;
+}
+// need runs fn when what it needs is connected, and otherwise opens Connections at that part.
+function need(k, fn) { if (connReady(k)) fn(); else openConn(k); }
+
+function renderConnButton() {
+  const dot = (ok, label) => `<span class="${ok ? "okc" : "badc"}">${ok ? "●" : "○"} ${label}</span>`;
+  $("#btnConn").innerHTML = `${dot(connReady("youtube"), "YouTube")} ${dot(connReady("watchLater"), "Watch Later")} ${dot(connReady("ai"), "AI")}`;
+  $("#btnConn").classList.toggle("primary", !(connReady("youtube") && connReady("watchLater") && connReady("ai")));
+}
+
+async function openConn(focus) {
+  try { C = await api("/api/connections"); } catch (e) { return toast(e.message); }
+  connProvider = C.ai.provider || "api";
+  renderConn();
+  $("#dlgConn").showModal();
+  const sec = focus && $("#conn-" + focus);
+  if (sec) { sec.scrollIntoView({block: "start"}); sec.classList.add("flash"); setTimeout(() => sec.classList.remove("flash"), 2000); }
+}
+
+function status(ok, text) { return `<span class="${ok ? "okc" : "badc"}">${ok ? "✓" : "○"} ${text}</span>`; }
+
+function renderConn() {
+  const y = C.youtube, w = C.watchLater, ai = C.ai;
+  const L = (u, t) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`;
+  const BROWSERS = w.os === "windows" ? BROWSERS_WINDOWS : BROWSERS_LINUX;
+  const browserOpts = BROWSERS.map(([v, n]) => `<option value="${v}" ${v === w.browser ? "selected" : ""}>${n}</option>`).join("") +
+    (BROWSERS.some(b => b[0] === w.browser) ? "" : `<option value="${esc(w.browser)}" selected>${esc(w.browser)}</option>`);
+  const card = (id, title, body) => `<label class="pcard ${connProvider === id ? "sel" : ""}"><input type="radio" name="prov" value="${id}" ${connProvider === id ? "checked" : ""}><div><b>${title}</b>${body}</div></label>`;
+  $("#connBody").innerHTML = `
+  <section class="csec" id="conn-youtube"><h3>1 · YouTube account <small>for copying videos into playlists</small></h3>
+    ${y.signedIn ? `<p>${status(true, "Connected.")} <button id="cAuth">Sign in again</button></p>
+       <p class="label">Google ends the sign-in after 7 days while the app is in “Testing”; then just click Sign in again.</p>`
+    : y.clientSecret ? `<p>${status(false, "Not signed in yet.")}</p>
+       <p><button class="primary" id="cAuth">Sign in to YouTube</button></p>
+       <p class="label">A Google page opens. Choose the account that owns your playlists. Google says <i>“Google hasn't verified this app”</i>: that is expected for your own app, so click <b>Continue</b>, then <b>Allow</b>, and come back here. “Access blocked” means your account is missing from Test users (step 4 below).</p>`
+    : `<p>${status(false, "Needs a one-time setup in Google Cloud (about 5 minutes, free).")} Google only lets registered programs change your playlists, so you register ytorg as your own private app. On every page, check that the project box at the top left says <b>ytorg</b>.</p>
+       <ol>
+        <li>${L("https://console.cloud.google.com/projectcreate", "Create a project")}: name <b>ytorg</b> → Create.</li>
+        <li>${L("https://console.cloud.google.com/apis/library/youtube.googleapis.com", "YouTube Data API v3")} → <b>Enable</b> (the only API needed).</li>
+        <li>${L("https://console.cloud.google.com/auth/overview", "Google Auth Platform")} → <b>Get started</b>: app name ytorg + your email → <b>External</b> → your email → tick the policy → <b>Create</b>.</li>
+        <li>${L("https://console.cloud.google.com/auth/audience", "Audience")} → <b>Test users</b> → <b>Add users</b> → your address → Save.</li>
+        <li>${L("https://console.cloud.google.com/auth/clients/create", "Create client")}: <b>Desktop app</b> → Create → <b>Download JSON</b> <i>before</i> OK (shown only once).</li>
+        <li>Choose the downloaded <code>client_secret_….json</code>: <input type="file" id="csFile" accept=".json"> <button class="primary" id="csUpload">Save</button></li>
+       </ol>`}
+  </section>
+
+  <section class="csec" id="conn-watchLater"><h3>2 · Reading Watch Later <small>uses your browser's YouTube sign-in</small></h3>
+    <p>${w.ytdlp ? status(true, "yt-dlp is installed.") : status(false, "yt-dlp is not installed.") + ` In a terminal: <code>${esc(w.installHint)}</code>, then restart ytorg.`}</p>
+    <p>Browser where you are signed in to YouTube: <select id="cBrowser">${browserOpts}</select> <button id="cTestWL" ${w.ytdlp ? "" : "disabled"}>Test</button></p>
+    ${w.os === "windows" ? `<p class="label">On Windows, use Firefox: newer Chrome and Edge versions encrypt their cookies in a way yt-dlp can't read. Close the browser if yt-dlp says the cookie database is locked.</p>` : ""}
+  </section>
+
+  <section class="csec" id="conn-ai"><h3>3 · AI suggestions <small>sorting videos by topic (optional)</small></h3>
+    <p>${connProvider === ai.provider ? status(ai.status.ready, esc(ai.status.detail)) : `<span class="label">Click <b>Save</b> to use ${connProvider === "gemini" ? "Gemini" : connProvider === "api" ? "the Claude API" : "Claude Code"}.</span>`}</p>
+    <div class="pcards">
+    ${card("gemini", "Gemini", `<p>Google's AI. Free API key: ${L("https://aistudio.google.com/apikey", "aistudio.google.com/apikey")} → <i>Create API key</i>, then paste it here.</p>
+       <input type="password" id="cGemKey" autocomplete="off" placeholder="${ai.gemini.keySet ? "key saved " + esc(ai.gemini.hint) + " — paste to replace" : "paste the Gemini API key"}">
+       ${ai.gemini.keySet ? `<button type="button" class="link" id="cGemDel">remove key</button>` : ""}
+       <p class="label">On the free tier Google may use what you send (titles, channels, descriptions) to improve its products.</p>`)}
+    ${card("claude-cli", "Claude Code", `<p>${C.ai.claudeCLI.installed ? "Uses your Claude Code login and plan. Nothing to set up." : "The <code>claude</code> command is not installed on this computer."}</p>`)}
+    ${card("api", "Claude API", `<p>Pay per use. API key from ${L("https://platform.claude.com/settings/keys", "platform.claude.com → API keys")}${ai.claude.signedIn ? " (you are also signed in with <code>ant</code>)" : ""}.</p>
+       <input type="password" id="cClKey" autocomplete="off" placeholder="${ai.claude.keySet ? "key saved " + esc(ai.claude.hint) + " — paste to replace" : "paste the Claude API key"}">
+       ${ai.claude.keySet ? `<button type="button" class="link" id="cClDel">remove key</button>` : ""}`)}
+    </div>
+    <p>Model: <input type="text" id="cModel" list="cModels" style="width:220px" value="${esc(connProvider === ai.provider ? ai.model : MODELS[connProvider][0])}" placeholder="default"><datalist id="cModels">${MODELS[connProvider].filter(Boolean).map(m => `<option value="${m}">`).join("")}</datalist>
+       <span class="label">${connProvider === "claude-cli" ? "empty = Claude Code's default" : ""}</span></p>
+    <p><b>Categories</b> <span class="label">(one per line; they become playlist names)</span>
+       <button id="cSuggestCats" title="The AI reads your video titles and proposes categories that fit them">✨ Suggest categories from my videos</button>
+       <span class="label" id="cCatsNote">${C._suggested ? "<b>Suggested list — review it, then click Save.</b>" : ""}</span><br>
+       <textarea id="cCats" rows="9">${esc(ai.categories.join("\n"))}</textarea></p>
+    <p><label><input type="checkbox" id="cNew" ${ai.allowNew ? "checked" : ""}> Let the AI suggest a new category when none fits</label></p>
+    <p><b>More than one playlist per video</b><br>
+       <label>Also add up to <select id="cExtra">${[0,1,2,3].map(n => `<option ${n === ai.extraTopics ? "selected" : ""}>${n}</option>`).join("")}</select> other categories that also fit</label><br>
+       <label><input type="checkbox" id="cEvents" ${ai.events ? "checked" : ""}> Conference talks also go into a playlist per event and year, e.g. “DevConf 2025”, “KubeCon EU 2024”</label></p>
+    <p><b>Extra guidance</b> <span class="label">(optional, e.g. “Put anything about Kubernetes in Work”)</span><br><textarea id="cInstr" rows="2">${esc(ai.instructions)}</textarea></p>
+    <p><button id="cTestAI">Save and test with 3 videos</button></p>
+  </section>`;
+
+  document.querySelectorAll("input[name=prov]").forEach(r => r.onchange = () => { keepConnInputs(); connProvider = r.value; renderConn(); });
+  const up = $("#csUpload");
+  if (up) up.onclick = async () => {
+    const f = $("#csFile").files[0]; if (!f) return toast("Choose the downloaded client_secret JSON file first.");
+    const fd = new FormData(); fd.append("file", f);
+    try { await api("/api/client-secret", fd, true); await load(); openConn("youtube"); } catch (e) { toast(e.message); }
+  };
+  const au = $("#cAuth"); if (au) au.onclick = async () => { await saveConn(true); run("/api/auth", {}); };
+  $("#cTestWL").onclick = async () => { if (await saveConn(true)) run("/api/connections/test-watchlater", {}); };
+  $("#cTestAI").onclick = async () => { if (await saveConn(true)) run("/api/connections/test-ai", {}); };
+  $("#cSuggestCats").onclick = async () => {
+    const cats = $("#cCats").value; // keep the current list in the box if saving fails
+    if (await saveConn(true)) { await load(); if (connReady("ai")) run("/api/connections/suggest-categories", {source: S.source}); else { await openConn("ai"); $("#cCats").value = cats; } }
+  };
+  const gd = $("#cGemDel"); if (gd) gd.onclick = () => { delKey.gemini = true; gd.textContent = "will be removed when you save"; };
+  const cd = $("#cClDel"); if (cd) cd.onclick = () => { delKey.claude = true; cd.textContent = "will be removed when you save"; };
+}
+let delKey = {gemini: false, claude: false};
+
+// keepConnInputs carries typed values over when the cards are redrawn.
+function keepConnInputs() {
+  C.watchLater.browser = $("#cBrowser").value;
+  C.ai.categories = $("#cCats").value.split("\n");
+  C.ai.instructions = $("#cInstr").value;
+  C.ai.allowNew = $("#cNew").checked;
+  C.ai.extraTopics = +$("#cExtra").value; C.ai.events = $("#cEvents").checked;
+  window._gem = $("#cGemKey").value || window._gem; window._cl = $("#cClKey").value || window._cl;
+}
+
+async function saveConn(quiet) {
+  const body = {
+    provider: connProvider, model: $("#cModel").value.trim(), browser: $("#cBrowser").value,
+    categories: $("#cCats").value.split("\n").map(s => s.trim()).filter(Boolean),
+    instructions: $("#cInstr").value, allowNew: $("#cNew").checked,
+    extraTopics: +$("#cExtra").value, events: $("#cEvents").checked,
+  };
+  const gem = $("#cGemKey").value.trim() || window._gem, cl = $("#cClKey").value.trim() || window._cl;
+  if (gem) body.geminiKey = gem; else if (delKey.gemini) body.geminiKey = "";
+  if (cl) body.claudeKey = cl; else if (delKey.claude) body.claudeKey = "";
+  try { C = await api("/api/connections", body); } catch (e) { $("#connErr").textContent = e.message; return false; }
+  window._gem = window._cl = ""; delKey = {gemini: false, claude: false};
+  $("#connErr").textContent = "";
+  await load();
+  if (!quiet) $("#dlgConn").close();
+  return true;
+}
+
+function visible() {
+  let list = tab === "backups" ? [] : vids(tab);
+  if (tab === "todo" && filterTarget !== null) list = list.filter(v => filterTarget === "" ? !v.planned.length : v.planned.includes(filterTarget));
+  if (tab !== "todo" && filterTarget !== null) list = list.filter(v => v.copies.some(c => c.title === filterTarget));
+  if (query) { const q = query.toLowerCase(); list = list.filter(v => (v.title + " " + v.channel + " " + v.planned.join(" ") + " " + v.aiEvent + " " + v.aiReason).toLowerCase().includes(q)); }
+  if (sortKey) list = [...list].sort((a, b) => String([a[sortKey]].flat().join(" ") || "").localeCompare(String([b[sortKey]].flat().join(" ") || ""), undefined, {numeric: true}) * sortDir);
+  return list;
+}
+
+function renderAside() {
+  const a = $("#aside");
+  if (tab === "backups") { a.innerHTML = ""; a.classList.add("hidden"); return; }
+  a.classList.remove("hidden");
+  const counts = new Map();
+  if (tab === "todo") for (const v of vids("todo")) for (const t of (v.planned.length ? v.planned : [""])) counts.set(t, (counts.get(t) || 0) + 1);
+  else for (const v of vids(tab)) for (const c of v.copies) counts.set(c.title, (counts.get(c.title) || 0) + 1);
+  const names = [...counts.keys()].sort((x, y) => x === "" ? 1 : y === "" ? -1 : x.localeCompare(y, undefined, {numeric: true}));
+  const total = vids(tab).length;
+  const max = S.maxPerPlaylist;
+  a.innerHTML = `<h3>${tab === "todo" ? "Target playlists" : "Copied to"}</h3>
+    <div class="t ${filterTarget === null ? "sel" : ""}" data-t="__all"><span>All</span><span class="n">${total}</span></div>` +
+    names.map(n => `<div class="t ${filterTarget === n ? "sel" : ""}" data-t="${esc(n)}"><span>${n === "" ? "<i>No target yet</i>" : esc(n)}</span><span class="n">${counts.get(n)}${tab === "todo" && max && n && counts.get(n) > max ? " ⚠" : ""}</span></div>`).join("");
+  a.querySelectorAll(".t").forEach(el => el.onclick = () => { filterTarget = el.dataset.t === "__all" ? null : el.dataset.t; checked.clear(); renderAside(); renderTable(); renderToolbar(); });
+}
+
+function renderToolbar() {
+  const tb = $("#toolbar"), note = $("#note");
+  note.classList.add("hidden");
+  const search = `<input type="search" id="q" placeholder="Search title, channel…" value="${esc(query)}" style="width:220px">`;
+  if (tab === "todo") {
+    const planned = vids("todo").filter(v => v.planned.length).length;
+    const nTargets = new Set(vids("todo").flatMap(v => v.planned)).size;
+    const moving = S.videos.filter(v => v.moving && !v.planned.length).length;
+    tb.innerHTML = `
+      <div class="group"><span class="label">Suggest targets:</span>
+        <button data-by="month" title="One playlist per month you added the videos">By month</button>
+        <button data-by="ai" title="The AI suggests a topic per video">By topic (AI)</button>
+        <button data-by="month-ai" title="Month and topic, e.g. “WL 26-12 Science”">Month + topic</button>
+        <label class="label" title="Keep targets you set or changed yourself; earlier suggestions are replaced"><input type="checkbox" id="keepEdits" checked> keep my edits</label>
+        <button id="btnClearAll" title="Remove the targets of every video in this list, to start over">Clear targets</button></div>
+      <div class="group">${search}</div>
+      <div class="group"><span class="label">${checked.size ? checked.size + " selected:" : "Selected:"}</span>
+        <input type="text" id="bulkT" list="targets" placeholder="playlist name" style="width:170px">
+        <button id="bulkSet" ${checked.size ? "" : "disabled"} title="Add this playlist to the selected videos (they keep their other playlists)">Add</button>
+        <button id="bulkDel" ${checked.size ? "" : "disabled"} title="Take this playlist away from the selected videos">Remove</button>
+        <button id="bulkClear" ${checked.size ? "" : "disabled"} title="Remove all targets (the videos are skipped)">Clear all</button></div>
+      <span class="spacer"></span>
+      <span class="label">${checked.size ? `${vids("todo").filter(v => checked.has(v.id) && v.planned.length).length} selected` : `${planned} videos → ${nTargets} playlists`}</span>
+      <button class="primary" id="btnApply" ${planned ? "" : "disabled"} title="Copies the videos into the playlists. Nothing is removed.">Copy ▶</button>
+      <button class="primary" id="btnMove" ${planned || moving ? "" : "disabled"} title="Copies, checks every copy on YouTube, then removes the videos from this list.">Move ▶${moving ? ` <small>(${moving} waiting)</small>` : ""}</button>`;
+    tb.querySelectorAll("[data-by]").forEach(b => b.onclick = () => b.dataset.by === "month" ? suggest("month") : need("ai", () => suggest(b.dataset.by)));
+    $("#bulkSet").onclick = () => { const t = $("#bulkT").value.trim(); if (t) editTargets([...checked], v => [...v.planned.filter(x => x !== t), t]); };
+    $("#bulkDel").onclick = () => { const t = $("#bulkT").value.trim(); if (t) editTargets([...checked], v => v.planned.filter(x => x !== t)); };
+    $("#bulkClear").onclick = () => editTargets([...checked], () => []);
+    $("#btnClearAll").onclick = () => { const ids = vids("todo").filter(v => v.planned.length).map(v => v.id);
+      if (ids.length) confirm("Clear all targets?", `<p>Removes the target playlists of all ${ids.length} videos under “To organize”, including the ones you set yourself. Nothing changes on YouTube.</p>`, "Clear", () => editTargets(ids, () => [])); };
+    $("#btnApply").onclick = () => need("youtube", () => confirmApply(false));
+    const mv = $("#btnMove"); if (mv && !mv.disabled) mv.onclick = () => need("youtube", () => S.source === "WL" ? need("watchLater", () => confirmApply(true)) : confirmApply(true));
+  } else if (tab === "copied") {
+    tb.innerHTML = `<div class="group">${search}</div><span class="spacer"></span>
+      <button class="primary" id="btnVerify">✓ Verify on YouTube</button>`;
+    note.classList.remove("hidden");
+    note.innerHTML = "These videos were copied. <b>Verify</b> reads the playlists back from YouTube and confirms each copy is really there before you remove anything from the original list.";
+    $("#btnVerify").onclick = () => need("youtube", () => run("/api/verify", {source: S.source}));
+  } else if (tab === "safe") {
+    const wl = S.source === "WL";
+    tb.innerHTML = `<div class="group">${search}</div><span class="spacer"></span>
+      <button id="btnVerify2">✓ Verify again</button>
+      ${wl ? `<a href="https://www.youtube.com/playlist?list=WL" target="_blank" rel="noopener"><button>Open Watch Later on YouTube ↗</button></a>` : ""}
+      <button class="primary" id="btnPrune" ${vids("safe").length ? "" : "disabled"}>Remove these from ${wl ? "Watch Later" : "the source playlist"}…</button>`;
+    note.classList.remove("hidden");
+    note.innerHTML = wl
+      ? "Each of these has a verified copy in another playlist, so it is safe to remove it from Watch Later. <b>Remove these from Watch Later</b> does it for you through your browser's YouTube login (unofficial). By hand: each title opens the video inside Watch Later, where <i>⋮ → Remove from Watch later</i> is one click; then <b>Import</b> again."
+      : "Each of these has a verified copy in another playlist. ytorg can remove them from the source playlist for you; it checks every copy again first.";
+    $("#btnVerify2").onclick = () => need("youtube", () => run("/api/verify", {source: S.source}));
+    const p = $("#btnPrune"); if (p && !p.disabled) p.onclick = () => need(wl ? "watchLater" : "youtube", () => need("youtube", () => confirm(wl ? "Remove from Watch Later?" : "Remove from source playlist?",
+      `<p>Removes the <b>${vids("safe").length}</b> videos listed here from ${wl ? "Watch Later" : "the source playlist"}. Every copy is checked on YouTube again first${wl ? ", and Watch Later is read again afterwards to confirm they are gone" : ""}.</p>` +
+      (wl ? `<p class="label">This uses your browser's YouTube login (${esc(S.connections.watchLater.browser)}), the way the YouTube website removes videos. It is unofficial: if Google changes it, ytorg stops with a message and you can remove them by hand. No quota is used.</p>`
+          : `<p>This uses about ${(vids("safe").length*50).toLocaleString()} quota units.</p>`),
+      "Remove", () => run("/api/prune", {source: S.source}))));
+  } else if (tab === "unavailable") {
+    tb.innerHTML = `<div class="group">${search}</div>`;
+    note.classList.remove("hidden");
+    note.textContent = "These videos were deleted or made private by their owners, so they cannot be copied.";
+  } else {
+    tb.innerHTML = `<span class="label">A backup has every playlist on your account and Watch Later, with each video as a link named by its title.</span><span class="spacer"></span><button class="primary" id="btnExport2">⤓ Make a backup now</button>`;
+    $("#btnExport2").onclick = doExport;
+  }
+  const q = $("#q");
+  if (q) q.oninput = () => { query = q.value; renderTable(); };
+}
+
+function thumb(v) { return `<td class="thumb"><a href="https://www.youtube.com/watch?v=${esc(v.id)}" target="_blank" rel="noopener"><img loading="lazy" src="https://i.ytimg.com/vi/${esc(v.id)}/mqdefault.jpg" alt=""></a></td>`; }
+function titleCell(v, extra) {
+  const url = `https://www.youtube.com/watch?v=${esc(v.id)}${extra || ""}`;
+  return `<td class="title"><a href="${url}" target="_blank" rel="noopener">${esc(v.title)}</a><div class="ch">${esc(v.channel)}</div></td>`;
+}
+function copiesCell(v) {
+  return `<td>${v.copies.map(c => `<span class="badge ${c.missing ? "bad" : c.verified ? "ok" : "warn"}" title="${c.missing ? "Not found on YouTube" : c.verified ? "Verified on YouTube" : "Not verified yet"}">${c.missing ? "✗" : c.verified ? "✓" : "…"} ${esc(c.title)}</span>`).join("")}</td>`;
+}
+const th = (key, label) => `<th data-k="${key}">${label}${sortKey === key ? (sortDir > 0 ? " ▴" : " ▾") : ""}</th>`;
+
+function renderTable() {
+  const w = $("#tablewrap");
+  if (tab === "backups") {
+    w.innerHTML = S.backups.length
+      ? `<table><tr><th>Backup</th><th>Folder</th><th></th></tr>${S.backups.map(b => { const u = x => "/backup-file?path=" + encodeURIComponent(x), base = b.slice(0, -5), i = b.lastIndexOf("/");
+          return `<tr><td>${esc(b.slice(i + 1, -5))}</td><td class="label">${esc(b.slice(0, i))}</td><td><a href="${u(b)}" target="_blank">Open ↗</a> · <a href="${u(base + ".csv")}">CSV</a> · <a href="${u(base + ".json")}">JSON</a></td></tr>`; }).join("")}</table>`
+      : `<div class="empty">No backups yet.</div>`;
+    return;
+  }
+  const list = visible();
+  if (!list.length) {
+    const msg = {todo: S.videos.length ? "Nothing left to organize here. 🎉" : "Nothing imported yet. Click <b>Import…</b> to read your Watch Later list.",
+      copied: "No copies waiting for verification.", safe: "Nothing is verified yet: copy videos, then verify them.", unavailable: "None."}[tab];
+    w.innerHTML = `<div class="empty">${msg}</div>`; return;
+  }
+  let h = "<table><tr>";
+  if (tab === "todo") {
+    h += `<th style="width:28px"><input type="checkbox" id="all" ${list.every(v => checked.has(v.id)) ? "checked" : ""}></th><th></th>${th("title","Title")}${th("length","Length")}${th("added","Added")}${th("planned","Target playlists")}${th("aiReason","Why (AI)")}</tr>`;
+    h += list.map(v => `<tr class="${checked.has(v.id) ? "checked" : ""}"><td><input type="checkbox" class="ck" data-id="${esc(v.id)}" ${checked.has(v.id) ? "checked" : ""}></td>
+      ${thumb(v)}${titleCell(v)}<td class="num">${esc(v.length)}</td><td class="num">${esc(v.added)}</td>
+      <td class="target">${v.planned.map(t => `<span class="tchip${t === v.aiEvent ? " ev" : ""}">${esc(t)}<button data-id="${esc(v.id)}" data-t="${esc(t)}" title="Remove">×</button></span>`).join("")}<input type="text" list="targets" data-id="${esc(v.id)}" placeholder="${v.planned.length ? "+ add" : "— skip — (type to add)"}"></td>
+      <td class="reason">${v.aiCategory ? `<b>${esc(v.aiCategory)}</b>${v.aiAlso.length ? " (also " + v.aiAlso.map(esc).join(", ") + ")" : ""}${v.aiEvent ? " · 🎤 " + esc(v.aiEvent) : ""}: ` : ""}${esc(v.aiReason)}</td></tr>`).join("");
+  } else {
+    h += `<th></th>${th("title","Title")}${th("length","Length")}${th("added","Added")}<th>${tab === "unavailable" ? "" : "Copied to"}</th></tr>`;
+    const extra = tab === "safe" && S.source === "WL" ? "&list=WL" : "";
+    h += list.map(v => `<tr>${thumb(v)}${titleCell(v, extra)}<td class="num">${esc(v.length)}</td><td class="num">${esc(v.added)}</td>${copiesCell(v)}</tr>`).join("");
+  }
+  w.innerHTML = h + `</table><datalist id="targets">${S.targets.map(t => `<option value="${esc(t)}">`).join("")}</datalist>`;
+
+  w.querySelectorAll("th[data-k]").forEach(el => el.onclick = () => { const k = el.dataset.k; sortDir = sortKey === k ? -sortDir : 1; sortKey = k; renderTable(); });
+  const all = $("#all");
+  if (all) all.onchange = () => { list.forEach(v => all.checked ? checked.add(v.id) : checked.delete(v.id)); renderTable(); renderToolbar(); };
+  w.querySelectorAll(".ck").forEach(c => c.onchange = () => { c.checked ? checked.add(c.dataset.id) : checked.delete(c.dataset.id); c.closest("tr").classList.toggle("checked", c.checked); renderToolbar(); });
+  w.querySelectorAll("td.target input").forEach(inp => inp.onchange = () => { const t = inp.value.trim(); if (t) editTargets([inp.dataset.id], v => [...v.planned.filter(x => x !== t), t], true); });
+  w.querySelectorAll("td.target .tchip button").forEach(b => b.onclick = () => editTargets([b.dataset.id], v => v.planned.filter(x => x !== b.dataset.t), true));
+}
+
+// editTargets sets each video's list of target playlists to f(video).
+async function editTargets(ids, f, keepSelection) {
+  const m = {};
+  for (const v of S.videos) if (ids.includes(v.id)) m[v.id] = f(v);
+  try { await api("/api/targets", {targets: m}); } catch (e) { return toast(e.message); }
+  for (const v of S.videos) if (m[v.id]) v.planned = m[v.id];
+  for (const t of Object.values(m).flat()) if (!S.targets.includes(t)) S.targets.push(t);
+  S.targets.sort();
+  if (!keepSelection) checked.clear();
+  renderAside(); renderToolbar(); renderTable();
+}
+
+function suggest(by) {
+  const ids = checked.size ? [...checked] : [];
+  const keepEdits = $("#keepEdits").checked;
+  const scope = ids.length ? `the ${ids.length} selected videos` : "all videos in this list";
+  const ai = by !== "month";
+  confirm("Suggest target playlists?",
+    `<p>Fills in target playlists for ${scope}. Earlier suggestions are replaced${keepEdits ? "; targets you set or changed yourself are kept" : ", and so are your own edits"}. Nothing changes on YouTube: you review the suggestions in the table and change any of them.</p>` +
+    (ai ? `<p>Titles, channels, tags and the start of each description are sent to ${esc(S.connections.ai.label)}. Each video is only asked about once.</p>` : ""),
+    "Suggest", () => run("/api/suggest", {source: S.source, by, keepEdits, ids}));
+}
+
+function confirmApply(move) {
+  const sel = checked.size ? [...checked] : [];
+  const p = vids("todo").filter(v => v.planned.length && (!sel.length || checked.has(v.id)));
+  const waiting = move && !sel.length ? S.videos.filter(v => v.moving && !v.planned.length).length : 0;
+  const targets = new Set(p.flatMap(v => v.planned));
+  const nCopies = p.reduce((n, v) => n + v.planned.length, 0);
+  const newPl = [...targets].filter(t => !S.targets.includes(t) || !S.videos.some(v => v.copies.some(c => c.title === t))).length;
+  const nRemove = move ? p.length + waiting : 0;
+  const units = nCopies * 50 + newPl * 50 + (S.source === "WL" ? 0 : nRemove * 50), days = Math.ceil(units / 10000);
+  const src = esc($("#source").selectedOptions[0]?.textContent.replace(/ \(\d+\)$/, "") || "the list");
+  const what = move
+    ? `<p>1. Copies <b>${p.length}</b> videos into <b>${targets.size}</b> playlists (${nCopies} copies; missing playlists are created as private).</p>
+       <p>2. Reads the playlists back from YouTube and checks that every copy is there.</p>
+       <p>3. Removes from <b>${src}</b> only the videos whose copies were all found${waiting ? `, including ${waiting} copied earlier and still waiting to be removed` : ""}. A video with a missing copy stays.</p>
+       ${S.source === "WL" ? `<p>4. Reads Watch Later again to confirm they are gone.</p><p class="label">YouTube's official API can't change Watch Later, so ytorg removes them the way the YouTube website does, using your browser's YouTube login (${esc(S.connections.watchLater.browser)}). This is unofficial: if Google changes it, removing stops with a message, and you can remove them by hand under “Safe to remove”.</p>` : ""}
+       <p>Make a backup first if you want a list of what was in ${src}.</p>`
+    : `<p>Makes <b>${nCopies}</b> copies of <b>${p.length}</b> videos into <b>${targets.size}</b> playlists (missing playlists are created as private). <b>Nothing is removed</b> from ${src}.</p>`;
+  confirm(move ? "Move to YouTube playlists?" : "Copy to YouTube playlists?",
+    what + `<p>YouTube allows about 10,000 quota units a day; each copy${move ? " and each removal" : ""} costs 50. This needs about ${units.toLocaleString()} units${days > 1 ? `, so about <b>${days} days</b>: when the quota runs out ytorg stops, and you click ${move ? "Move" : "Copy"} again the next day; finished videos are skipped` : ""}.</p>`,
+    move ? "Move" : "Copy", () => run("/api/apply", {source: S.source, move, ids: sel}));
+}
+
+// doExport asks for the folder and file name, then makes the backup.
+async function doExport() {
+  let info; try { info = await api("/api/backup-info"); } catch (e) { return toast(e.message); }
+  $("#bkDir").value = info.dir; $("#bkName").value = info.name; $("#bkErr").textContent = "";
+  const home = info.places[info.places.length - 1];
+  const short = p => p.startsWith(home + "/") ? "~" + p.slice(home.length) : p === home ? "~ (home)" : p;
+  $("#bkPlaces").innerHTML = info.places.map(p => `<button type="button" data-p="${esc(p)}">📁 ${esc(short(p))}</button>`).join("");
+  $("#bkPlaces").querySelectorAll("button").forEach(b => b.onclick = () => browse(b.dataset.p));
+  $("#dlgBackup").showModal();
+  browse(info.dir);
+}
+async function browse(path) {
+  const box = $("#bkBrowse");
+  let d; try { d = await api("/api/dirs?path=" + encodeURIComponent(path)); } catch (e) { box.innerHTML = `<div class="label">${esc(e.message)}</div>`; return; }
+  $("#bkDir").value = d.path;
+  box.innerHTML = (d.parent !== d.path ? `<div data-p="${esc(d.parent)}">⬆ ..</div>` : "") +
+    d.dirs.map(n => `<div data-p="${esc(d.path + "/" + n)}">📁 ${esc(n)}</div>`).join("") +
+    (d.dirs.length ? "" : `<div class="label">(no sub-folders)</div>`);
+  box.querySelectorAll("div[data-p]").forEach(el => el.onclick = () => browse(el.dataset.p));
+}
+$("#bkDir").onchange = () => browse($("#bkDir").value);
+$("#bkSave").onclick = async () => {
+  const body = {dir: $("#bkDir").value.trim(), name: $("#bkName").value.trim()};
+  const go = async overwrite => {
+    let res; try { res = await api("/api/export", {...body, overwrite}); } catch (e) { $("#bkErr").textContent = e.message; return; }
+    if (res && res.exists) {
+      $("#bkErr").innerHTML = `${esc(res.exists)} already exists in that folder. <button type="button" id="bkOver">Replace it</button> or choose another name.`;
+      $("#bkOver").onclick = () => go(true); return;
+    }
+    $("#dlgBackup").close(); $("#footer").classList.add("open"); $("#logtoggle").textContent = "Hide log ▾"; poll();
+  };
+  go(false);
+};
+
+function confirm(title, body, ok, fn) {
+  $("#cfTitle").textContent = title; $("#cfBody").innerHTML = body; $("#cfOk").textContent = ok;
+  $("#cfOk").onclick = () => { $("#dlgConfirm").close(); fn(); };
+  $("#dlgConfirm").showModal();
+}
+
+async function run(path, body, isForm) {
+  try { await api(path, body, isForm); } catch (e) { return toast(e.message); }
+  document.querySelectorAll("dialog[open]").forEach(d => d.close());
+  $("#footer").classList.add("open"); $("#logtoggle").textContent = "Hide log ▾";
+  poll();
+}
+
+let pollTimer = null;
+async function poll() {
+  clearTimeout(pollTimer);
+  let j; try { j = await api("/api/job"); } catch (e) { pollTimer = setTimeout(poll, 2000); return; }
+  if (!j.name) return;
+  const was = jobRunning; jobRunning = j.running;
+  $("#btnStop").classList.toggle("hidden", !j.running);
+  document.querySelectorAll("header button, .toolbar button").forEach(b => { if (j.running) b.disabled = true; });
+  $("#jobstate").innerHTML = j.running ? `<span class="spin"></span> ${esc(j.name)}…`
+    : j.error ? `<span class="err">✗ ${esc(j.name)}: ${esc(j.error.split("\n")[0])}</span>` : `✓ ${esc(j.name)} finished.`;
+  const log = $("#log");
+  const text = j.log + (j.error && !j.running ? "\n" + j.error : "");
+  if (text !== lastJobLog) { lastJobLog = text; const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 20; log.textContent = text; if (atEnd) log.scrollTop = log.scrollHeight; }
+  if (j.running) { pollTimer = setTimeout(poll, 800); return; }
+  if (was && j.error && /Connections|not signed in|ytorg auth/i.test(j.error)) {
+    openConn(/Gemini|Claude|AI/.test(j.error) ? "ai" : /yt-dlp|Watch Later/.test(j.error) ? "watchLater" : "youtube");
+  }
+  if (was && !j.error && j.result && j.result.categories) {
+    await openConn("ai");
+    C._suggested = true; C.ai.categories = j.result.categories; renderConn();
+    $("#conn-ai").scrollIntoView({block: "start"});
+  }
+  if (was || !S) {
+    document.querySelectorAll("header button").forEach(b => b.disabled = false);
+    if (j.result && j.result.html) { tab = "backups"; window.open("/backup-file?path=" + encodeURIComponent(j.result.html), "_blank"); }
+    await load();
+  }
+}
+
+function toast(msg) {
+  $("#footer").classList.add("open");
+  $("#jobstate").innerHTML = `<span class="err">✗ ${esc(msg)}</span>`;
+}
+
+// --- events ---
+$("#source").onchange = () => { filterTarget = null; checked.clear(); load(); };
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => { tab = b.dataset.tab; filterTarget = null; checked.clear(); sortKey = null; render(); });
+$("#footbar").onclick = e => { if (e.target.id === "btnStop") return; const f = $("#footer"); f.classList.toggle("open"); $("#logtoggle").textContent = f.classList.contains("open") ? "Hide log ▾" : "Show log ▴"; };
+$("#btnStop").onclick = () => api("/api/job/stop", {});
+$("#btnConn").onclick = () => openConn();
+$("#connSave").onclick = () => saveConn(false);
+$("#btnImport").onclick = () => $("#dlgImport").showModal();
+$("#impWL").onclick = () => need("watchLater", () => run("/api/import", {}));
+$("#impTakeout").onclick = () => { const f = $("#impFile").files[0]; if (!f) return toast("Choose the CSV file first."); const fd = new FormData(); fd.append("file", f); run("/api/import-takeout", fd, true); };
+$("#impPlBtn").onclick = () => { let v = $("#impPl").value.trim(); const m = v.match(/[?&]list=([\w-]+)/); if (m) v = m[1]; if (!v) return; need("youtube", () => run("/api/import", {playlist: v})); };
+$("#btnExport").onclick = doExport;
+$("#btnSettings").onclick = async () => {
+  const c = await api("/api/config"); $("#cfgText").value = c.text; $("#cfgPath").textContent = c.path; $("#cfgErr").textContent = "";
+  $("#dlgSettings").showModal();
+};
+$("#cfgSave").onclick = async () => {
+  try { await api("/api/config", {text: $("#cfgText").value}); $("#dlgSettings").close(); load(); } catch (e) { $("#cfgErr").textContent = e.message; }
+};
+
+load().then(() => {
+  poll();
+  if (S && !(connReady("youtube") && connReady("watchLater") && connReady("ai")) && !sessionStorage.getItem("connShown")) {
+    sessionStorage.setItem("connShown", "1");
+    openConn(!connReady("youtube") ? "youtube" : !connReady("watchLater") ? "watchLater" : "ai");
+  }
+});
+</script>
+</body>
+</html>
